@@ -14,39 +14,48 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Weight Log">
 <meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
+  /* Tokens. Colour carries meaning: blue = morning (dawn), amber = night (dusk), mint = lost, coral = gained. */
   :root {
-    --bg: #f4f4f2;
-    --surface: #fcfcfb;
-    --border: #e4e3de;
-    --text: #0b0b0b;
-    --text-2: #52514e;
-    --muted: #8a8984;
-    --accent: #2a78d6;
-    --morning: #2a78d6;
-    --night: #eb6834;
-    --trend: #52514e;
-    --loss: #1baf7a;
-    --gain: #e34948;
-    --grid: #ecebe7;
-    --radius: 14px;
+    --bg: #eef1f6;        /* page */
+    --surface: #ffffff;   /* cards */
+    --well: #f3f5f9;      /* inset tiles and inputs */
+    --border: #e1e6ee;
+    --text: #0f1a2b;
+    --text-2: #45526a;
+    --muted: #7a869a;
+    --accent: #2f62e0;
+    --morning: #2f62e0;
+    --night: #d27a22;
+    --trend: #0f1a2b;
+    --loss: #138a63;
+    --gain: #d1493a;
+    --grid: #e9edf3;
+    --radius: 20px;
+    --shadow: 0 1px 2px rgba(15, 26, 43, .04), 0 8px 24px -12px rgba(15, 26, 43, .12);
+    --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #111110;
-      --surface: #1a1a19;
-      --border: #2c2c2a;
-      --text: #f0efec;
-      --text-2: #c3c2b7;
-      --muted: #8f8e88;
-      --accent: #3987e5;
-      --morning: #3987e5;
-      --night: #d95926;
-      --trend: #c3c2b7;
-      --loss: #199e70;
-      --gain: #e66767;
-      --grid: #262624;
+      --bg: #0c1220;
+      --surface: #141c2c;
+      --well: #1b2538;
+      --border: #222d42;
+      --text: #e9eef7;
+      --text-2: #a9b4c7;
+      --muted: #6e7b92;
+      --accent: #6b93ff;
+      --morning: #6b93ff;
+      --night: #f0a35a;
+      --trend: #e9eef7;
+      --loss: #3fcf9c;
+      --gain: #ff7f6e;
+      --grid: #1c2537;
+      --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px -18px rgba(0, 0, 0, .6);
     }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -136,6 +145,15 @@
   .note { width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; resize: none; }
   .save { width: 100%; margin-top: 12px; padding: 14px; font-size: 16px; font-weight: 600; border: 0; border-radius: 12px; background: var(--accent); color: #fff; cursor: pointer; }
   .save:disabled { opacity: .5; }
+  .save { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; transition: background-color .2s ease, transform .1s ease; }
+  .save:active:not(:disabled) { transform: scale(.98); }
+  .save.busy { opacity: 1 !important; cursor: progress; }
+  .save.done { background: var(--loss); }
+  .save.queued { background: var(--text-2); }
+  .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .75s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .save .tick { display: inline-block; animation: pop .25s ease-out; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
   .hint { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; min-height: 16px; }
 
   .nudge { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
@@ -197,13 +215,51 @@
   @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } .field input { font-size: 24px; } }
   .field input::placeholder { color: var(--muted); opacity: .45; font-weight: 500; }
   .swatch.goal { background: repeating-linear-gradient(90deg, var(--loss) 0 2px, transparent 2px 5px) !important; }
+
+  /* ===== Design layer v2: quiet surfaces, one loud number ===== */
+  html, body { font-family: var(--font); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
+  header { align-items: flex-start; margin: 8px 4px 18px; }
+  h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+  header .sub { margin-top: 4px; }
+  .card { border: 0; box-shadow: var(--shadow); padding: 18px; margin-bottom: 12px; }
+  .card h2 { font-size: 15px; font-weight: 700; text-transform: none; letter-spacing: -0.01em; color: var(--text); margin: 0 0 14px; }
+  .stat, .today .slot, .weekmeta > div, .eta, .bar, .seg, .badge { background: var(--well); }
+  .stat, .today .slot, .weekmeta > div, .eta { border-radius: 14px; }
+  .field input, .note, .connect textarea { background: var(--well); border: 1.5px solid transparent; border-radius: 14px; }
+  .field input:focus, .note:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .nudge button, .datebar button, .btn2 { background: var(--well); border-color: transparent; border-radius: 12px; }
+  .datebar button { border-radius: 50%; }
+  .save { border-radius: 14px; font-weight: 700; box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent) 70%, transparent); }
+  .chips button { border-color: var(--border); }
+  .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .list li { border-top-color: var(--border); padding: 12px 2px; }
+  .big { font-weight: 800; letter-spacing: -0.03em; }
+  .stat .v, .weekmeta .v, .today .slot .v { font-weight: 700; letter-spacing: -0.02em; }
+  .wd i { border-radius: 10px; background: var(--well); border-style: solid; border-color: transparent; }
+  .hero { background: var(--surface); padding: 22px 20px 12px; }
+  .hero-label { font-size: 14px; font-weight: 600; color: var(--text-2); }
+  .hero-num { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+  .hero-num span { font-size: 68px; font-weight: 800; letter-spacing: -0.05em; line-height: 1; }
+  .hero-num small { font-size: 18px; font-weight: 600; color: var(--muted); }
+  .hero-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--text-2); margin-top: 8px; }
+  .hero .spark { height: 84px; margin: 10px -6px 0; }
+  .tabbar { background: color-mix(in srgb, var(--surface) 82%, transparent); border-top-color: var(--border); }
+  .tabbar button { gap: 4px; font-size: 11px; }
+  .tabbar svg { width: 56px; height: 30px; padding: 3px 16px; border-radius: 999px; transition: background-color .2s ease; }
+  .tabbar button.on svg { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .tabbar button.on { color: var(--accent); }
+  .tabbar button:active { background: none; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>Weight Log</h1>
-    <div><span class="sub" id="dayCount"></span><span class="pill" id="sync" hidden></span></div>
+    <div>
+      <h1 id="pageTitle">Weight Log</h1>
+      <div class="sub" id="dayCount"></div>
+    </div>
+    <span class="pill" id="sync" hidden></span>
   </header>
 
   <!-- Phone app: first-time connection -->
@@ -249,20 +305,18 @@
   </div>
 
   <div class="page" data-page="home">
-  <!-- Home: today -->
+  <!-- Home: the one loud thing, your trend weight -->
   <section class="card hero">
-    <div class="greet" id="greet">Hello</div>
-    <div class="sub" id="greetDate"></div>
-    <div class="today" id="todayBox"></div>
+    <div class="hero-label">Trend weight</div>
+    <div class="hero-num"><span id="homeTrend">—</span><small>kg</small></div>
+    <div class="hero-meta"><span id="homeTrendDelta"></span><span id="homeRate"></span></div>
+    <div class="spark"><canvas id="sparkChart" aria-label="Morning weights and trend, last 30 days"></canvas></div>
   </section>
 
-  <!-- Home: trend -->
+  <!-- Home: today -->
   <section class="card">
-    <div class="goalhead"><h2>Trend weight</h2><span class="sub" id="homeRate"></span></div>
-    <div class="trendrow">
-      <div><span class="big" id="homeTrend">—</span> <span class="sub">kg</span><div class="d" id="homeTrendDelta"></div></div>
-      <div class="spark"><canvas id="sparkChart" aria-label="Last 30 days"></canvas></div>
-    </div>
+    <h2>Today</h2>
+    <div class="today" id="todayBox"></div>
   </section>
 
   <!-- Home: this week -->
@@ -577,7 +631,7 @@
     $('n').value = rec && isNum(rec.n) ? rec.n : '';
     $('c').value = rec ? rec.c : '';
     const has = rec && (isNum(rec.m) || isNum(rec.n));
-    $('save').textContent = has ? 'Update' : 'Save';
+    if (!saveBusy) { $('save').textContent = has ? 'Update' : 'Save'; $('save').className = 'save'; }
     $('hint').textContent = '';
     // Show the last known weight as a hint inside empty fields
     const prevIso = addDays(iso, -1);
@@ -600,7 +654,30 @@
   $('next').onclick = () => { if (state.date < todayIso()) setDate(addDays(state.date, 1)); };
   $('datePick').onchange = (e) => { if (e.target.value) setDate(e.target.value > todayIso() ? todayIso() : e.target.value); };
 
+  /* Save button states: idle → busy (spinner) → done ✓ / queued (offline) → idle */
+  let saveBusy = false, saveTimer = null;
+  function saveButton(mode) {
+    const b = $('save');
+    clearTimeout(saveTimer);
+    if (mode === 'busy') {
+      saveBusy = true; b.disabled = true; b.setAttribute('aria-busy', 'true');
+      b.className = 'save busy';
+      b.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Saving to your sheet…</span>';
+      return;
+    }
+    b.removeAttribute('aria-busy');
+    if (mode === 'done' || mode === 'queued') {
+      b.disabled = true; b.className = 'save ' + mode;
+      b.innerHTML = mode === 'done' ? '<span class="tick" aria-hidden="true">✓</span><span>Saved</span>' : '<span class="tick" aria-hidden="true">⟳</span><span>Saved on phone · will sync</span>';
+      saveTimer = setTimeout(() => saveButton('idle'), 1400);
+      return;
+    }
+    saveBusy = false; b.disabled = false; b.className = 'save';
+    renderEntry();
+  }
+
   $('save').onclick = async () => {
+    if (saveBusy) return;
     const m = $('m').value.trim(), n = $('n').value.trim(), c = $('c').value;
     const rec = dayFor(state.date);
     const cChanged = c !== (rec ? rec.c : '');
@@ -621,11 +698,13 @@
     const before = { date: state.date, m: rec && isNum(rec.m) ? rec.m : null, n: rec && isNum(rec.n) ? rec.n : null, c: rec ? rec.c : '' };
     const prevLow = Math.min(...state.data.days.filter((d) => isNum(d.m) && d.date !== state.date).map((d) => d.m));
 
-    $('save').disabled = true; $('hint').textContent = 'Saving to your sheet…';
+    saveButton('busy'); $('hint').textContent = '';
+    $('m').blur(); $('n').blur();
+    let ok = false;
     try {
       const data = await write('saveEntry', [entry]);   // updates the screen instantly, then the sheet
-      $('m').blur(); $('n').blur();
-      $('hint').textContent = '';
+      ok = true;
+      saveButton(data === null ? 'queued' : 'done');
       const isLow = isNum(entry.m) && entry.m < prevLow;
       const msg = data === null ? 'Saved on phone · will sync' : isLow ? `New lowest: ${entry.m.toFixed(1)} 🎉` : 'Saved ✓';
       toast(msg, {
@@ -638,7 +717,7 @@
     } catch (err) {
       $('hint').textContent = 'Couldn’t save: ' + (err && err.message ? err.message : err);
     } finally {
-      $('save').disabled = false;
+      if (!ok) saveButton('idle');
     }
   };
   // Enter in a weight field = save
@@ -709,7 +788,7 @@
 
     const delta = (v) => !isNum(v) ? '' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v.toFixed(2)} vs last wk</span>`;
 
-    $('dayCount').textContent = 'Day ' + dayN + ' · Wk' + k;
+    $('dayCount').textContent = parseIso(todayIso()).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ', day ' + dayN;
     const trend = trendSeries(loggedDays());
     const tNow = trend.length ? trend[trend.length - 1] : null;
     const tWeekAgo = trend.length > 7 ? trend[trend.length - 8] : null;
@@ -892,6 +971,7 @@
   /* ---------- tabs ---------- */
   function showTab(name) {
     state.tab = name;
+    $('pageTitle').textContent = { home: 'Weight Log', log: 'Log', progress: 'Progress', weeks: 'Weeks', history: 'History' }[name];
     document.querySelectorAll('.page').forEach((p) => { p.hidden = p.dataset.page !== name; });
     document.querySelectorAll('.tabbar button').forEach((b) => {
       const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
@@ -906,8 +986,7 @@
   /* ---------- home ---------- */
   function renderHome() {
     const days = state.data.days, t = todayIso(), idx = dayIndex(t), hr = new Date().getHours();
-    $('greet').textContent = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-    $('greetDate').textContent = parseIso(t).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ` · Day ${idx + 1}`;
+    $('pageTitle').textContent = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
 
     // Today: what's logged, and one button to log what's missing
     const rec = dayFor(t);
