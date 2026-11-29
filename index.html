@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Weight Log</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#2a78d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Weight Log">
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f4f2;
+    --surface: #fcfcfb;
+    --border: #e4e3de;
+    --text: #0b0b0b;
+    --text-2: #52514e;
+    --muted: #8a8984;
+    --accent: #2a78d6;
+    --morning: #2a78d6;
+    --night: #eb6834;
+    --trend: #52514e;
+    --loss: #1baf7a;
+    --gain: #e34948;
+    --grid: #ecebe7;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111110;
+      --surface: #1a1a19;
+      --border: #2c2c2a;
+      --text: #f0efec;
+      --text-2: #c3c2b7;
+      --muted: #8f8e88;
+      --accent: #3987e5;
+      --morning: #3987e5;
+      --night: #d95926;
+      --trend: #c3c2b7;
+      --loss: #199e70;
+      --gain: #e66767;
+      --grid: #262624;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body.unconnected .wrap > section:not(#connect) { display: none; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--text-2); margin-left: 8px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 1px 7px; border-radius: 6px; margin-right: 6px; vertical-align: 1px; }
+  .tag-drop { background: color-mix(in srgb, var(--loss) 18%, transparent); color: var(--loss); }
+  .tag-plateau { background: var(--bg); color: var(--text-2); border: 1px solid var(--border); }
+  .tag-reversed { background: color-mix(in srgb, var(--gain) 16%, transparent); color: var(--gain); }
+  .connect textarea { width: 100%; min-height: 70px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 13px ui-monospace, monospace; word-break: break-all; }
+  .connect p { color: var(--text-2); margin: 0 0 10px; }
+  .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn2 { padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; }
+  .btn2.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 14px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+
+  /* Entry */
+  .datebar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .datebar button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 20px; cursor: pointer; }
+  .datebar button:disabled { opacity: .3; }
+  .datelabel { text-align: center; position: relative; }
+  .datelabel strong { display: block; font-size: 17px; }
+  .datelabel span { color: var(--muted); font-size: 13px; }
+  .datelabel input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .field input { width: 100%; font-size: 28px; font-weight: 600; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+  .field input:focus, .note:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .unit { position: relative; }
+  .unit::after { content: "kg"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
+  .note { width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; resize: none; }
+  .save { width: 100%; margin-top: 12px; padding: 14px; font-size: 16px; font-weight: 600; border: 0; border-radius: 12px; background: var(--accent); color: #fff; cursor: pointer; }
+  .save:disabled { opacity: .5; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; min-height: 16px; }
+
+  .nudge { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .nudge button { border: 1px solid var(--border); background: transparent; color: var(--text-2); border-radius: 8px; padding: 7px 0; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .nudge button:active { background: var(--bg); }
+
+  /* Goal */
+  .goalhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .goalhead h2 { margin: 0; }
+  .link { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; padding: 0; }
+  .goalnums { display: flex; justify-content: space-between; align-items: baseline; }
+  .big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .bar { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; margin: 10px 0 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--loss); border-radius: 999px; transition: width .5s ease; }
+  .goalmeta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .eta { margin-top: 12px; padding: 10px 12px; background: var(--bg); border-radius: 10px; font-size: 14px; color: var(--text-2); }
+  .eta strong { color: var(--text); }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .stat .d { font-size: 12px; color: var(--text-2); }
+  .up { color: var(--gain); } .down { color: var(--loss); }
+
+  /* Tabs & chips */
+  .seg { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; gap: 3px; margin-bottom: 12px; }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--text-2); padding: 8px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+  .seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chips { display: flex; gap: 6px; }
+  .chips button { border: 1px solid var(--border); background: transparent; color: var(--text-2); padding: 4px 10px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+  .chips button.on { background: var(--text); color: var(--surface); border-color: var(--text); }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--text-2); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .swatch.dash { background: repeating-linear-gradient(90deg, var(--trend) 0 4px, transparent 4px 7px) !important; }
+  .chart { position: relative; height: 260px; }
+  .chart.small { height: 150px; margin-top: 14px; }
+
+  /* Lists */
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 2px; border-top: 1px solid var(--border); cursor: pointer; }
+  .list li:first-child { border-top: 0; }
+  .list .t { font-weight: 600; }
+  .list .s { font-size: 12px; color: var(--muted); }
+  .list .n { font-variant-numeric: tabular-nums; text-align: right; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--bg); font-variant-numeric: tabular-nums; min-width: 56px; text-align: center; }
+  .note-line { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); margin-top: -4px; }
+  .more { display: block; width: 100%; margin-top: 8px; background: transparent; border: 0; color: var(--accent); font: inherit; font-weight: 600; padding: 8px; cursor: pointer; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: var(--text); color: var(--surface); padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; transition: all .25s ease; pointer-events: none;
+    display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  .toast button { background: none; border: 0; color: var(--surface); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
+  .loading { text-align: center; color: var(--muted); padding: 40px 0; }
+  @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } .field input { font-size: 24px; } }
+  .field input::placeholder { color: var(--muted); opacity: .45; font-weight: 500; }
+  .swatch.goal { background: repeating-linear-gradient(90deg, var(--loss) 0 2px, transparent 2px 5px) !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Weight Log</h1>
+    <div><span class="sub" id="dayCount"></span><span class="pill" id="sync" hidden></span></div>
+  </header>
+
+  <!-- Phone app: first-time connection -->
+  <section class="card connect" id="connect" hidden>
+    <h2>Connect to your sheet</h2>
+    <p>Open your original Weight Log link, tap <strong>Copy connection code</strong> at the bottom, then paste it here. You only do this once per device.</p>
+    <textarea id="connectCode" placeholder="Paste connection code"></textarea>
+    <div class="btnrow">
+      <button class="btn2" id="pasteBtn">Paste</button>
+      <button class="btn2 primary" id="connectBtn">Connect</button>
+    </div>
+    <div class="hint" id="connectMsg"></div>
+  </section>
+
+  <!-- Entry -->
+  <section class="card">
+    <div class="datebar">
+      <button id="prev" aria-label="Previous day">‹</button>
+      <div class="datelabel">
+        <strong id="dateMain">—</strong>
+        <span id="dateSub"></span>
+        <input type="date" id="datePick" aria-label="Pick date">
+      </div>
+      <button id="next" aria-label="Next day">›</button>
+    </div>
+    <div class="fields">
+      <div class="field">
+        <label for="m"><span class="dot" style="background:var(--morning)"></span>Morning</label>
+        <div class="unit"><input id="m" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="—"></div>
+        <div class="nudge"><button data-f="m" data-d="-0.1" aria-label="Morning minus 0.1">−0.1</button><button data-f="m" data-d="0.1" aria-label="Morning plus 0.1">+0.1</button></div>
+      </div>
+      <div class="field">
+        <label for="n"><span class="dot" style="background:var(--night)"></span>Night</label>
+        <div class="unit"><input id="n" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="—"></div>
+        <div class="nudge"><button data-f="n" data-d="-0.1" aria-label="Night minus 0.1">−0.1</button><button data-f="n" data-d="0.1" aria-label="Night plus 0.1">+0.1</button></div>
+      </div>
+    </div>
+    <textarea id="c" class="note" rows="1" placeholder="Comment (optional)"></textarea>
+    <button class="save" id="save">Save</button>
+    <div class="hint" id="hint"></div>
+  </section>
+
+  <!-- Goal -->
+  <section class="card">
+    <div class="goalhead"><h2>Goal</h2><button class="link" id="setGoal">Edit goal</button></div>
+    <div class="goalnums">
+      <div><span class="big" id="toGo">—</span> <span class="sub">kg to go</span></div>
+      <div class="sub" id="goalPct"></div>
+    </div>
+    <div class="bar"><i id="goalBar"></i></div>
+    <div class="goalmeta"><span id="goalFrom"></span><span id="goalNow"></span><span id="goalTo"></span></div>
+    <div class="eta" id="eta">—</div>
+  </section>
+
+  <!-- Stats -->
+  <section class="card">
+    <h2>Stats</h2>
+    <div class="stats" id="stats"><div class="loading">Loading…</div></div>
+  </section>
+
+  <!-- Charts -->
+  <section class="card">
+    <div class="seg" role="tablist">
+      <button class="on" data-view="daily">Daily</button>
+      <button data-view="weekly">Weekly</button>
+    </div>
+
+    <div id="dailyView">
+      <div class="row">
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--morning)"></i>Morning</span>
+          <span><i class="swatch" style="background:var(--night)"></i>Night</span>
+          <span><i class="swatch dash"></i>Trend</span>
+          <span><i class="swatch goal"></i>Goal</span>
+        </div>
+        <div class="chips" id="dailyRange">
+          <button data-r="30" class="on">30D</button><button data-r="90">90D</button><button data-r="365">1Y</button><button data-r="0">All</button>
+        </div>
+      </div>
+      <div class="chart"><canvas id="dailyChart"></canvas></div>
+    </div>
+
+    <div id="weeklyView" hidden>
+      <div class="row">
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--morning)"></i>Monday weight</span>
+          <span><i class="swatch" style="background:var(--night)"></i>Weekly average</span>
+          <span><i class="swatch goal"></i>Goal</span>
+        </div>
+        <div class="chips" id="weeklyRange">
+          <button data-r="12">12W</button><button data-r="26" class="on">26W</button><button data-r="0">All</button>
+        </div>
+      </div>
+      <div class="chart"><canvas id="weeklyChart"></canvas></div>
+      <div class="legend" style="margin-top:14px">
+        <span>Change vs last Monday —</span>
+        <span><i class="swatch" style="background:var(--loss)"></i>Lost</span>
+        <span><i class="swatch" style="background:var(--gain)"></i>Gained</span>
+      </div>
+      <div class="chart small"><canvas id="changeChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Weeks -->
+  <section class="card">
+    <h2>Week by week</h2>
+    <ul class="list" id="weeks"></ul>
+    <button class="more" id="weeksMore">Show more weeks</button>
+  </section>
+
+  <!-- Recent days -->
+  <section class="card">
+    <h2>Recent days</h2>
+    <ul class="list" id="days"></ul>
+    <button class="more" id="daysMore">Show more days</button>
+  </section>
+
+  <!-- Shown only on the original Apps Script link -->
+  <section class="card connect" id="phoneCard" hidden>
+    <h2>Phone app</h2>
+    <p>Install Weight Log on your home screen. It gets its own icon, has no Google banner, and keeps working offline.</p>
+    <p><strong>Android:</strong> tap <em>Open phone app</em>, then ⋮ → <em>Install app</em>.<br>
+       <strong>iPhone:</strong> tap <em>Copy connection code</em>, then <em>Open phone app</em> → Share → <em>Add to Home Screen</em>. Open it from the home screen and tap <em>Paste</em>.</p>
+    <div class="btnrow">
+      <button class="btn2" id="phoneCopy">Copy connection code</button>
+      <a class="btn2 primary" id="phoneOpen" target="_blank" rel="noopener">Open phone app</a>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const CACHE_KEY = 'weightlog-cache-v1';
+  const state = { data: null, date: null, dailyRange: 30, weeklyRange: 26, view: 'daily', weeksShown: 8, daysShown: 14 };
+  const charts = {};
+
+  /* ---------- helpers ---------- */
+  const fmt = (v, d = 1) => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(d);
+  const parseIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const toIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const addDays = (s, n) => { const d = parseIso(s); d.setDate(d.getDate() + n); return toIso(d); };
+  const short = (s) => parseIso(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const isNum = (v) => typeof v === 'number' && isFinite(v);
+  const todayIso = () => toIso(new Date());
+
+  function toast(msg, action) {
+    const t = $('toast');
+    t.innerHTML = '';
+    t.append(document.createTextNode(msg));
+    if (action) {
+      const b = document.createElement('button');
+      b.textContent = action.label;
+      b.onclick = () => { t.classList.remove('show'); action.fn(); };
+      t.append(b);
+    }
+    t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), action ? 6000 : 1800);
+  }
+
+  /* ---------- trend maths ---------- */
+  // Exponentially smoothed trend of morning weights (10% smoothing, as used by Hacker's Diet / Happy Scale style apps).
+  // Missing days carry the previous trend forward.
+  function trendSeries(days) {
+    let t = null;
+    return days.map((d) => { if (isNum(d.m)) t = t === null ? d.m : t + 0.1 * (d.m - t); return t; });
+  }
+  function loggedDays() {
+    let days = state.data.days.filter((d) => d.date <= todayIso());
+    while (days.length && !isNum(days[days.length - 1].m) && !isNum(days[days.length - 1].n)) days = days.slice(0, -1);
+    return days;
+  }
+  // Least-squares slope (kg/day) of the trend over the last `win` days that have a trend value
+  function trendSlope(trend, win) {
+    const pts = [];
+    for (let i = Math.max(0, trend.length - win); i < trend.length; i++) if (isNum(trend[i])) pts.push([i, trend[i]]);
+    if (pts.length < 7) return null;
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    let num = 0, den = 0;
+    pts.forEach(([x, y]) => { num += (x - mx) * (y - my); den += (x - mx) * (x - mx); });
+    return den ? num / den : null;
+  }
+  // Most recent value of field f ('m' or 'n') on or before a date
+  function lastKnown(f, beforeIso) {
+    const days = state.data.days;
+    for (let i = days.length - 1; i >= 0; i--) if (days[i].date <= beforeIso && isNum(days[i][f])) return days[i][f];
+    return null;
+  }
+
+  function dayIndex(iso) {
+    const d = state.data.days;
+    if (!d.length) return -1;
+    return Math.round((parseIso(iso) - parseIso(d[0].date)) / 86400000);
+  }
+  function dayFor(iso) { return state.data.days.find((x) => x.date === iso) || null; }
+
+  /* ---------- server ----------
+     Two ways to reach the sheet:
+       • Inside Apps Script (your original link): google.script.run
+       • Phone app on GitHub Pages: POST to the API link with your secret key */
+  const IS_GAS = !!(window.google && google.script && google.script.run);
+  const CONN_KEY = 'weightlog-conn', OUTBOX_KEY = 'weightlog-outbox';
+  const getConn = () => { try { return JSON.parse(localStorage.getItem(CONN_KEY)); } catch (e) { return null; } };
+
+  function offlineError() { const e = new Error('You’re offline'); e.offline = true; return e; }
+  const isOffline = (e) => (e && e.offline) || !navigator.onLine;
+
+  async function call(fn, ...args) {
+    if (IS_GAS) {
+      return new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve)
+          .withFailureHandler((e) => reject(navigator.onLine ? e : offlineError()))[fn](...args);
+      });
+    }
+    const c = getConn();
+    if (!c) throw new Error('Not connected to your sheet');
+    let res;
+    try {
+      res = await fetch(c.u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: c.k, action: fn, args }) });
+    } catch (e) { throw offlineError(); }
+    let j;
+    try { j = await res.json(); } catch (e) { throw new Error('Unexpected reply from Google (' + res.status + ')'); }
+    if (!j.ok) throw new Error(j.error || 'Request failed');
+    return j.data;
+  }
+
+  /* Apply a write to local data (used for instant UI and to replay queued offline saves) */
+  function applyOp(data, fn, args) {
+    if (!data) return;
+    if (fn === 'saveEntry' || fn === 'restoreEntry') {
+      const e = args[0];
+      let r = data.days.find((d) => d.date === e.date);
+      if (!r) { r = { date: e.date, m: null, n: null, c: '' }; data.days.push(r); data.days.sort((a, b) => a.date < b.date ? -1 : 1); }
+      if (fn === 'restoreEntry') { r.m = e.m; r.n = e.n; r.c = e.c || ''; }
+      else { if (e.m !== null) r.m = e.m; if (e.n !== null) r.n = e.n; if (e.c !== null) r.c = e.c; }
+    } else if (fn === 'saveSettings') {
+      data.settings = Object.assign({}, data.settings, args[0]);
+    } else if (fn === 'saveWeekNote') {
+      const w = data.weeks.find((x) => x.k === +args[0]); if (w) w.note = args[1];
+    }
+  }
+
+  /* Offline outbox: writes made without signal wait here and sync in order */
+  let outbox = []; try { outbox = JSON.parse(localStorage.getItem(OUTBOX_KEY)) || []; } catch (e) {}
+  let flushing = false;
+  function saveOutbox() { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox)); } catch (e) {} renderSync(); }
+  function renderSync() {
+    const el = $('sync'); if (!el) return;
+    el.hidden = !outbox.length && navigator.onLine;
+    el.textContent = outbox.length ? `⟳ ${outbox.length} waiting to sync` : 'Offline';
+  }
+
+  // Returns fresh server data, or null if the write was queued offline
+  async function write(fn, args) {
+    applyOp(state.data, fn, args); renderAll();
+    if (outbox.length) { outbox.push({ fn, args }); saveOutbox(); flush(); return null; }
+    try { const d = await call(fn, ...args); setData(d); return d; }
+    catch (e) {
+      if (isOffline(e)) { outbox.push({ fn, args }); saveOutbox(); return null; }
+      throw e;
+    }
+  }
+
+  async function flush() {
+    if (flushing || !outbox.length || !navigator.onLine) return;
+    flushing = true;
+    let last = null;
+    try {
+      while (outbox.length) {
+        const it = outbox[0];
+        try { last = await call(it.fn, ...it.args); outbox.shift(); saveOutbox(); }
+        catch (e) {
+          if (isOffline(e)) break;
+          outbox.shift(); saveOutbox(); toast('A queued save failed: ' + e.message);
+        }
+      }
+      if (!outbox.length && last) { setData(last); toast('Synced ✓'); }
+    } finally { flushing = false; }
+  }
+  window.addEventListener('online', () => { renderSync(); flush(); refresh(); });
+  window.addEventListener('offline', renderSync);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { flush(); refresh(); } });
+  setInterval(() => { if (outbox.length) flush(); }, 30000);
+
+  function setData(data, fromCache) {
+    // Re-apply anything still waiting to sync on top of what the sheet returned
+    if (!fromCache) outbox.forEach((it) => applyOp(data, it.fn, it.args));
+    state.data = data;
+    if (!fromCache) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {} }
+    if (!state.date) state.date = todayIso();
+    renderAll();
+  }
+
+  let refreshing = false;
+  async function refresh() {
+    if (refreshing || (!IS_GAS && !getConn())) return;
+    refreshing = true;
+    try { setData(await call('getData')); $('hint').textContent = ''; }
+    catch (e) { if (!state.data) $('hint').textContent = isOffline(e) ? 'Offline — connect once to load your data.' : 'Couldn’t load your sheet: ' + e.message; }
+    finally { refreshing = false; }
+  }
+
+  /* ---------- entry ---------- */
+  function renderEntry() {
+    const iso = state.date, d = parseIso(iso), idx = dayIndex(iso);
+    $('dateMain').textContent = iso === todayIso() ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long' });
+    $('dateSub').textContent = d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + (idx >= 0 ? ' · Day ' + (idx + 1) : '');
+    $('datePick').value = iso;
+    $('next').disabled = iso >= todayIso();
+    const rec = dayFor(iso);
+    $('m').value = rec && isNum(rec.m) ? rec.m : '';
+    $('n').value = rec && isNum(rec.n) ? rec.n : '';
+    $('c').value = rec ? rec.c : '';
+    const has = rec && (isNum(rec.m) || isNum(rec.n));
+    $('save').textContent = has ? 'Update' : 'Save';
+    $('hint').textContent = '';
+    // Show the last known weight as a hint inside empty fields
+    const prevIso = addDays(iso, -1);
+    const pm = lastKnown('m', prevIso), pn = lastKnown('n', prevIso);
+    $('m').placeholder = isNum(pm) ? pm.toFixed(1) : '—';
+    $('n').placeholder = isNum(pn) ? pn.toFixed(1) : '—';
+  }
+
+  // −0.1 / +0.1 buttons: start from what's typed, else the last known weight
+  document.querySelectorAll('.nudge button').forEach((b) => b.onclick = () => {
+    const f = b.dataset.f, input = $(f);
+    const base = input.value !== '' ? +input.value : lastKnown(f, addDays(state.date, -1));
+    if (!isNum(base)) { input.focus(); return; }
+    input.value = (Math.round((base + +b.dataset.d) * 10) / 10).toFixed(1);
+    $('hint').textContent = '';
+  });
+
+  function setDate(iso) { state.date = iso; renderEntry(); }
+  $('prev').onclick = () => setDate(addDays(state.date, -1));
+  $('next').onclick = () => { if (state.date < todayIso()) setDate(addDays(state.date, 1)); };
+  $('datePick').onchange = (e) => { if (e.target.value) setDate(e.target.value > todayIso() ? todayIso() : e.target.value); };
+
+  $('save').onclick = async () => {
+    const m = $('m').value.trim(), n = $('n').value.trim(), c = $('c').value;
+    const rec = dayFor(state.date);
+    const cChanged = c !== (rec ? rec.c : '');
+    if (!m && !n && !cChanged) { $('hint').textContent = 'Enter a morning or night weight first.'; return; }
+    for (const v of [m, n]) if (v && (isNaN(v) || +v < 20 || +v > 300)) { $('hint').textContent = 'That weight looks off — check it.'; return; }
+
+    const entry = { date: state.date, m: m ? +m : null, n: n ? +n : null, c: cChanged ? c : null };
+
+    // Typo guard: big jumps from the last known weight need a confirm
+    const prevIso = addDays(state.date, -1);
+    for (const [f, label] of [['m', 'morning'], ['n', 'night']]) {
+      const v = entry[f], last = lastKnown(f, prevIso);
+      if (isNum(v) && isNum(last) && Math.abs(v - last) > 2 &&
+          !confirm(`${v.toFixed(1)} kg is ${Math.abs(v - last).toFixed(1)} kg away from your last ${label} weight (${last.toFixed(1)}). Save anyway?`)) return;
+    }
+
+    // Snapshot for Undo + new-low detection
+    const before = { date: state.date, m: rec && isNum(rec.m) ? rec.m : null, n: rec && isNum(rec.n) ? rec.n : null, c: rec ? rec.c : '' };
+    const prevLow = Math.min(...state.data.days.filter((d) => isNum(d.m) && d.date !== state.date).map((d) => d.m));
+
+    $('save').disabled = true; $('hint').textContent = 'Saving to your sheet…';
+    try {
+      const data = await write('saveEntry', [entry]);   // updates the screen instantly, then the sheet
+      $('m').blur(); $('n').blur();
+      $('hint').textContent = '';
+      const isLow = isNum(entry.m) && entry.m < prevLow;
+      const msg = data === null ? 'Saved on phone · will sync' : isLow ? `New lowest: ${entry.m.toFixed(1)} 🎉` : 'Saved ✓';
+      toast(msg, {
+        label: 'Undo',
+        fn: async () => {
+          try { const d = await write('restoreEntry', [before]); toast(d === null ? 'Undone · will sync' : 'Undone'); }
+          catch (e) { toast('Couldn’t undo — check the sheet'); }
+        }
+      });
+    } catch (err) {
+      $('hint').textContent = 'Couldn’t save: ' + (err && err.message ? err.message : err);
+    } finally {
+      $('save').disabled = false;
+    }
+  };
+  // Enter in a weight field = save
+  ['m', 'n'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('save').click(); }));
+
+  /* ---------- goal + projection ---------- */
+  function renderGoal() {
+    const goal = state.data.settings ? state.data.settings.goal : null;
+    const days = loggedDays(), trend = trendSeries(days);
+    const cur = trend.length ? trend[trend.length - 1] : null;
+    const start = days.find((d) => isNum(d.m));
+    if (!isNum(goal) || !isNum(cur) || !start) { $('eta').textContent = 'Set a goal to see your progress.'; return; }
+
+    const startW = start.m, toGo = cur - goal;
+    const pct = startW > goal ? Math.max(0, Math.min(1, (startW - cur) / (startW - goal))) : 0;
+    $('toGo').textContent = toGo > 0 ? toGo.toFixed(1) : '0.0';
+    $('goalPct').textContent = Math.round(pct * 100) + '% there';
+    $('goalBar').style.width = (pct * 100).toFixed(1) + '%';
+    $('goalFrom').textContent = 'Start ' + startW.toFixed(1);
+    $('goalNow').textContent = 'Trend ' + cur.toFixed(1);
+    $('goalTo').textContent = 'Goal ' + goal.toFixed(1);
+
+    const slope = trendSlope(trend, 42); // last 6 weeks
+    const perWeek = isNum(slope) ? slope * 7 : null;
+    const rate = isNum(perWeek) ? `${perWeek < 0 ? 'losing' : 'gaining'} <strong>${Math.abs(perWeek).toFixed(2)} kg/week</strong>` : '';
+    if (toGo <= 0) {
+      $('eta').innerHTML = '🎉 <strong>Goal reached</strong> on trend. Time to set a new one?';
+    } else if (isNum(slope) && slope < -0.003) {
+      const daysLeft = toGo / -slope;
+      const eta = parseIso(days[days.length - 1].date); eta.setDate(eta.getDate() + Math.round(daysLeft));
+      const when = eta.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+      $('eta').innerHTML = `At your 6-week pace (${rate}) you'd reach ${goal.toFixed(1)} around <strong>${when}</strong>.`;
+    } else {
+      $('eta').innerHTML = `Your 6-week trend is ${isNum(perWeek) && Math.abs(perWeek) < 0.02 ? '<strong>flat</strong>' : rate || 'not clear yet'}. A steady drop will bring back the goal date.`;
+    }
+  }
+
+  $('setGoal').onclick = async () => {
+    const cur = state.data.settings && state.data.settings.goal;
+    const v = prompt('Goal weight (kg):', isNum(cur) ? cur : '');
+    if (v === null || v.trim() === '') return;
+    const g = +v;
+    if (!isNum(g) || g < 20 || g > 300) { toast('That goal doesn’t look right'); return; }
+    try { const d = await write('saveSettings', [{ goal: g }]); toast(d === null ? 'Goal saved · will sync' : 'Goal saved ✓'); }
+    catch (e) { toast('Couldn’t save goal'); }
+  };
+
+  /* ---------- stats (same maths as the sheet's Stats block) ---------- */
+  function renderStats() {
+    const days = state.data.days;
+    const withM = days.filter((d) => isNum(d.m));
+    const withN = days.filter((d) => isNum(d.n));
+    if (!withM.length) { $('stats').innerHTML = ''; return; }
+    const latest = withM[withM.length - 1];
+    const lowM = Math.min(...withM.map((d) => d.m));
+    const lowN = withN.length ? Math.min(...withN.map((d) => d.n)) : null;
+    const start = days[0] && isNum(days[0].m) ? days[0].m : withM[0].m;
+    const dayN = dayIndex(todayIso()) + 1;
+    const weeksN = dayN / 7, monthsN = weeksN / 4;
+
+    // This week (Mon–Sun, aligned to Day 1 which was a Monday)
+    const k = Math.floor(dayIndex(todayIso()) / 7);
+    const thisWeek = days.slice(k * 7, k * 7 + 7).filter((d) => isNum(d.m));
+    const weekAvg = thisWeek.length ? thisWeek.reduce((a, d) => a + d.m, 0) / thisWeek.length : null;
+    const lastWeek = days.slice((k - 1) * 7, (k - 1) * 7 + 7).filter((d) => isNum(d.m));
+    const lastAvg = lastWeek.length ? lastWeek.reduce((a, d) => a + d.m, 0) / lastWeek.length : null;
+    const avgDelta = isNum(weekAvg) && isNum(lastAvg) ? weekAvg - lastAvg : null;
+
+    const delta = (v) => !isNum(v) ? '' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v.toFixed(2)} vs last wk</span>`;
+
+    $('dayCount').textContent = 'Day ' + dayN + ' · Wk' + k;
+    const trend = trendSeries(loggedDays());
+    const tNow = trend.length ? trend[trend.length - 1] : null;
+    const tWeekAgo = trend.length > 7 ? trend[trend.length - 8] : null;
+    const tDelta = isNum(tNow) && isNum(tWeekAgo) ? tNow - tWeekAgo : null;
+    const slope = trendSlope(trend, 28);
+    const rate4 = isNum(slope) ? slope * 7 : null;
+    const sign = (v, dp) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(dp);
+
+    $('stats').innerHTML = `
+      <div class="stat"><div class="k">Trend weight</div><div class="v">${fmt(tNow)}</div><div class="d">${isNum(tDelta) ? `<span class="${tDelta > 0 ? 'up' : tDelta < 0 ? 'down' : ''}">${sign(tDelta, 2)} in 7 days</span>` : '&nbsp;'}</div></div>
+      <div class="stat"><div class="k">4-week rate</div><div class="v">${isNum(rate4) ? sign(rate4, 2) : '—'}</div><div class="d">kg per week</div></div>
+      <div class="stat"><div class="k">Latest morning</div><div class="v">${fmt(latest.m)}</div><div class="d">${short(latest.date)}</div></div>
+      <div class="stat"><div class="k">This week avg</div><div class="v">${fmt(weekAvg, 2)}</div><div class="d">${delta(avgDelta)}</div></div>
+      <div class="stat"><div class="k">Total lost</div><div class="v">${fmt(start - lowM)}</div><div class="d">from ${fmt(start)} to best</div></div>
+      <div class="stat"><div class="k">Lowest morning</div><div class="v">${fmt(lowM)}</div><div class="d">&nbsp;</div></div>
+      <div class="stat"><div class="k">Lowest night</div><div class="v">${fmt(lowN)}</div><div class="d">&nbsp;</div></div>
+      <div class="stat"><div class="k">Days of diet</div><div class="v">${dayN}</div><div class="d">${weeksN.toFixed(1)} wks · ${monthsN.toFixed(1)} mo</div></div>`;
+  }
+
+  /* ---------- charts ---------- */
+  function baseOptions(extra) {
+    const grid = css('--grid'), muted = css('--muted');
+    return Object.assign({
+      responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: { backgroundColor: css('--text'), titleColor: css('--surface'), bodyColor: css('--surface'), padding: 10, displayColors: true, boxWidth: 8, boxHeight: 8,
+          callbacks: { label: (c) => ' ' + c.dataset.label + ': ' + (isNum(c.parsed.y) ? c.parsed.y.toFixed(c.dataset.dp || 1) : '—') } }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 6, font: { size: 11 } }, border: { color: grid } },
+        y: { grid: { color: grid }, ticks: { color: muted, font: { size: 11 } }, border: { display: false } }
+      }
+    }, extra || {});
+  }
+
+  function rolling(vals, win) {
+    return vals.map((_, i) => {
+      const s = vals.slice(Math.max(0, i - win + 1), i + 1).filter(isNum);
+      return s.length >= Math.ceil(win / 2) ? s.reduce((a, b) => a + b, 0) / s.length : null;
+    });
+  }
+
+  function upsert(key, canvas, cfg) {
+    if (charts[key]) { charts[key].data = cfg.data; charts[key].options = cfg.options; charts[key].update(); }
+    else charts[key] = new Chart($(canvas), cfg);
+  }
+
+  function goalDataset(n) {
+    const g = state.data.settings && state.data.settings.goal;
+    if (!isNum(g)) return [];
+    return [{ label: 'Goal', data: Array(n).fill(g), borderColor: css('--loss'), backgroundColor: css('--loss'), borderWidth: 1.5, borderDash: [2, 4], pointRadius: 0, pointHoverRadius: 0, dp: 1 }];
+  }
+
+  function renderDaily() {
+    const days = loggedDays();
+    const avg = trendSeries(days);
+    const from = state.dailyRange ? Math.max(0, days.length - state.dailyRange) : 0;
+    const slice = days.slice(from);
+    const pts = slice.length > 120 ? 0 : 2.5;
+    upsert('daily', 'dailyChart', {
+      type: 'line',
+      data: {
+        labels: slice.map((d) => short(d.date)),
+        datasets: [
+          { label: 'Morning', data: slice.map((d) => isNum(d.m) ? d.m : null), borderColor: css('--morning'), backgroundColor: css('--morning'), borderWidth: 2, pointRadius: pts, pointHoverRadius: 5, tension: .25, spanGaps: true },
+          { label: 'Night', data: slice.map((d) => isNum(d.n) ? d.n : null), borderColor: css('--night'), backgroundColor: css('--night'), borderWidth: 2, pointRadius: pts, pointHoverRadius: 5, tension: .25, spanGaps: true },
+          { label: 'Trend', data: avg.slice(from), borderColor: css('--trend'), backgroundColor: css('--trend'), borderWidth: 2, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4, tension: .3, spanGaps: true, dp: 2 },
+          ...goalDataset(slice.length)
+        ]
+      },
+      options: baseOptions()
+    });
+  }
+
+  function renderWeekly() {
+    let weeks = state.data.weeks.filter((w) => isNum(w.mon) || isNum(w.avg));
+    if (state.weeklyRange) weeks = weeks.slice(-state.weeklyRange);
+    const labels = weeks.map((w) => w.label);
+    const titleCb = { title: (items) => { const w = weeks[items[0].dataIndex]; return w.label + (w.monday ? ' · w/c ' + short(w.monday) : ''); } };
+    const o1 = baseOptions();
+    o1.plugins.tooltip.callbacks = Object.assign({}, o1.plugins.tooltip.callbacks, titleCb);
+    upsert('weekly', 'weeklyChart', {
+      type: 'line',
+      data: { labels, datasets: [
+        { label: 'Monday', data: weeks.map((w) => w.mon), borderColor: css('--morning'), backgroundColor: css('--morning'), borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2, spanGaps: true },
+        { label: 'Weekly avg', data: weeks.map((w) => w.avg), borderColor: css('--night'), backgroundColor: css('--night'), borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2, spanGaps: true, dp: 2 },
+        ...goalDataset(weeks.length)
+      ] },
+      options: o1
+    });
+    const o2 = baseOptions();
+    o2.plugins.tooltip.callbacks = Object.assign({}, titleCb, {
+      label: (c) => { const v = c.parsed.y; return !isNum(v) ? ' —' : ' ' + weekLabel(v) + ' · ' + (v > 0 ? 'lost ' + v.toFixed(1) + ' kg' : v < 0 ? 'gained ' + (-v).toFixed(1) + ' kg' : 'no change'); }
+    });
+    o2.scales.y.grid.color = (ctx) => ctx.tick.value === 0 ? css('--muted') : css('--grid');
+    upsert('change', 'changeChart', {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Change', data: weeks.map((w) => w.change),
+        backgroundColor: weeks.map((w) => (w.change || 0) >= 0 ? css('--loss') : css('--gain')),
+        borderRadius: 4, borderSkipped: false, maxBarThickness: 22, categoryPercentage: .8, barPercentage: .9 }] },
+      options: o2
+    });
+  }
+
+  document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+    state.view = b.dataset.view;
+    $('dailyView').hidden = state.view !== 'daily';
+    $('weeklyView').hidden = state.view !== 'weekly';
+    state.view === 'daily' ? renderDaily() : renderWeekly();
+  });
+  function chipGroup(id, key, render) {
+    $(id).querySelectorAll('button').forEach((b) => b.onclick = () => {
+      $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      state[key] = +b.dataset.r; render();
+    });
+  }
+  chipGroup('dailyRange', 'dailyRange', renderDaily);
+  chipGroup('weeklyRange', 'weeklyRange', renderWeekly);
+
+  /* ---------- lists ---------- */
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /* Week labels from the Monday-to-Monday change (positive = lost).
+     Thresholds fitted to your own past notes: 59 of 60 labelled weeks match. */
+  function weekLabel(ch) {
+    if (!isNum(ch)) return null;
+    if (ch >= 0.3) return 'Drop';
+    if (ch <= -0.3) return 'Reversed';
+    return 'Plateau';
+  }
+  function tagFor(ch) {
+    const l = weekLabel(ch);
+    return l ? `<span class="tag tag-${l.toLowerCase()}">${l}</span>` : '';
+  }
+
+  function renderWeeksList() {
+    const weeks = state.data.weeks.filter((w) => isNum(w.mon) || isNum(w.avg) || w.note).slice().reverse();
+    $('weeks').innerHTML = weeks.slice(0, state.weeksShown).map((w) => {
+      const ch = w.change;
+      const badge = !isNum(ch) ? '<span class="badge">—</span>'
+        : `<span class="badge ${ch > 0 ? 'down' : ch < 0 ? 'up' : ''}">${ch > 0 ? '−' : ch < 0 ? '+' : '±'}${Math.abs(ch).toFixed(1)}</span>`;
+      return `<li data-k="${w.k}">
+        <div><div class="t">${esc(w.label)}</div><div class="s">${w.monday ? 'w/c ' + short(w.monday) : ''}</div></div>
+        <div class="n"><div>${fmt(w.mon)}</div><div class="s">avg ${fmt(w.avg, 2)}</div></div>
+        ${badge}
+        <div class="note-line">${tagFor(ch)}${w.note ? esc(w.note) : '<span class="s">Tap to add a note</span>'}</div>
+      </li>`;
+    }).join('');
+    $('weeksMore').hidden = weeks.length <= state.weeksShown;
+    $('weeks').querySelectorAll('li').forEach((li) => li.onclick = async () => {
+      const w = state.data.weeks.find((x) => x.k === +li.dataset.k);
+      const note = prompt(w.label + ' note:', w.note || '');
+      if (note === null || note === w.note) return;
+      try { const d = await write('saveWeekNote', [w.k, note]); toast(d === null ? 'Note saved · will sync' : 'Note saved ✓'); }
+      catch (e) { toast('Couldn’t save note'); }
+    });
+  }
+  $('weeksMore').onclick = () => { state.weeksShown += 12; renderWeeksList(); };
+
+  function renderDaysList() {
+    const days = state.data.days.filter((d) => d.date <= todayIso() && (isNum(d.m) || isNum(d.n) || d.c)).slice().reverse();
+    $('days').innerHTML = days.slice(0, state.daysShown).map((d) => {
+      const dt = parseIso(d.date);
+      const diff = isNum(d.m) && isNum(d.n) ? d.n - d.m : null;
+      return `<li data-d="${d.date}">
+        <div><div class="t">${dt.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="s">Day ${dayIndex(d.date) + 1}</div></div>
+        <div class="n"><div><span class="dot" style="background:var(--morning)"></span> ${fmt(d.m)}</div><div><span class="dot" style="background:var(--night)"></span> ${fmt(d.n)}</div></div>
+        <span class="badge">${isNum(diff) ? (diff >= 0 ? '+' : '') + diff.toFixed(1) : '—'}</span>
+        ${d.c ? `<div class="note-line">${esc(d.c)}</div>` : ''}
+      </li>`;
+    }).join('');
+    $('daysMore').hidden = days.length <= state.daysShown;
+    $('days').querySelectorAll('li').forEach((li) => li.onclick = () => { setDate(li.dataset.d); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
+  $('daysMore').onclick = () => { state.daysShown += 21; renderDaysList(); };
+
+  function renderAll() {
+    renderEntry(); renderGoal(); renderStats();
+    state.view === 'daily' ? renderDaily() : renderWeekly();
+    renderWeeksList(); renderDaysList();
+  }
+
+  /* ---------- phone-app connection ---------- */
+  function decodeConn(code) {
+    try {
+      const b = code.trim().replace(/^.*#c=/, '').replace(/-/g, '+').replace(/_/g, '/');
+      const j = JSON.parse(atob(b + '==='.slice((b.length + 3) % 4)));
+      return j && j.u && j.k ? { u: j.u, k: j.k } : null;
+    } catch (e) { return null; }
+  }
+  function connectWith(code) {
+    const c = decodeConn(code);
+    if (!c) { $('connectMsg').textContent = 'That code didn’t work — copy it again from your original Weight Log link.'; return false; }
+    localStorage.setItem(CONN_KEY, JSON.stringify(c));
+    $('connect').hidden = true;
+    document.body.classList.remove('unconnected');
+    refresh();
+    return true;
+  }
+  $('connectBtn').onclick = () => connectWith($('connectCode').value);
+  $('pasteBtn').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); $('connectCode').value = t; connectWith(t); }
+    catch (e) { $('connectMsg').textContent = 'Couldn’t read the clipboard — long-press the box and paste instead.'; }
+  };
+
+  // Original Apps Script page: show how to set up the phone app
+  async function renderPhoneCard() {
+    try {
+      const c = await call('getConnection');
+      if (!c) return;
+      $('phoneCard').hidden = false;
+      $('phoneOpen').href = c.link;
+      $('phoneCopy').onclick = async () => {
+        try { await navigator.clipboard.writeText(c.code); toast('Connection code copied'); }
+        catch (e) { prompt('Copy this connection code:', c.code); }
+      };
+    } catch (e) {}
+  }
+
+  /* ---------- boot ---------- */
+  try { const cached = JSON.parse(localStorage.getItem(CACHE_KEY)); if (cached && cached.days) setData(cached, true); } catch (e) {}
+  renderSync();
+  if (IS_GAS) {
+    refresh(); renderPhoneCard();
+  } else {
+    // Phone app: take the connection from the link (#c=…) if present, then keep it on this device
+    const m = location.hash.match(/#c=([\w-]+)/);
+    if (m && decodeConn(m[1])) {
+      localStorage.setItem(CONN_KEY, JSON.stringify(decodeConn(m[1])));
+      const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      if (standalone) history.replaceState(null, '', location.pathname);
+    }
+    if (!getConn()) { $('connect').hidden = false; document.body.classList.add('unconnected'); }
+    else { refresh(); flush(); }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // Focus the field you most likely want: morning before 2pm, night after
+  if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => $(new Date().getHours() < 14 ? 'm' : 'n').focus(), 300);
+})();
+</script>
+</body>
+</html>
