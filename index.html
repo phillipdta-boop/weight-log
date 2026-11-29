@@ -51,7 +51,48 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  body.unconnected .wrap > section:not(#connect) { display: none; }
+  body.unconnected .page, body.unconnected .tabbar { display: none !important; }
+
+  /* Bottom tab bar */
+  .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center;
+    background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+  .tabbar button { flex: 1; max-width: 140px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px;
+    border: 0; background: none; color: var(--muted); font: 600 11px/1 inherit; font-family: inherit; cursor: pointer; border-radius: 10px; }
+  .tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar button.on { color: var(--accent); }
+  .tabbar button.on svg { stroke-width: 2.2; }
+  .tabbar button:active { background: var(--bg); }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
+  .page { animation: pagein .18s ease-out; }
+  @keyframes pagein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .page { animation: none; } }
+
+  /* Home */
+  .hero { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--surface) 70%); }
+  .greet { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+  .today { margin-top: 14px; display: grid; gap: 10px; }
+  .today .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .today .slot { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+  .today .slot .k { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .today .slot .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .today .slot.empty .v { color: var(--muted); font-weight: 500; font-size: 15px; padding: 5px 0 2px; }
+  .trendrow { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
+  .trendrow > div:first-child { white-space: nowrap; }
+  .trendrow .d { font-size: 12px; margin-top: 2px; }
+  .spark { position: relative; height: 64px; }
+  .weekdots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 14px; }
+  .wd { text-align: center; font-size: 11px; color: var(--muted); }
+  .wd i { display: block; height: 30px; border-radius: 8px; margin-bottom: 4px; background: var(--bg); border: 1px dashed var(--border);
+    font: 600 11px/30px inherit; font-family: inherit; font-style: normal; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .wd.done i { background: color-mix(in srgb, var(--accent) 18%, transparent); border: 1px solid transparent; color: var(--text); }
+  .wd.today i { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .wd.future i { opacity: .4; }
+  .weekmeta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .weekmeta > div { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+  .weekmeta .k { font-size: 12px; color: var(--muted); }
+  .weekmeta .v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 720px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); }
@@ -172,6 +213,7 @@
     <div class="hint" id="connectMsg"></div>
   </section>
 
+  <div class="page" data-page="log" hidden>
   <!-- Entry -->
   <section class="card">
     <div class="datebar">
@@ -199,6 +241,35 @@
     <button class="save" id="save">Save</button>
     <div class="hint" id="hint"></div>
   </section>
+  </div>
+
+  <div class="page" data-page="home">
+  <!-- Home: today -->
+  <section class="card hero">
+    <div class="greet" id="greet">Hello</div>
+    <div class="sub" id="greetDate"></div>
+    <div class="today" id="todayBox"></div>
+  </section>
+
+  <!-- Home: trend -->
+  <section class="card">
+    <div class="goalhead"><h2>Trend weight</h2><span class="sub" id="homeRate"></span></div>
+    <div class="trendrow">
+      <div><span class="big" id="homeTrend">—</span> <span class="sub">kg</span><div class="d" id="homeTrendDelta"></div></div>
+      <div class="spark"><canvas id="sparkChart" aria-label="Last 30 days"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Home: this week -->
+  <section class="card">
+    <div class="goalhead"><h2 id="homeWeekTitle">This week</h2><span id="homeWeekTag"></span></div>
+    <div class="weekdots" id="weekDots"></div>
+    <div class="weekmeta">
+      <div><div class="k">Week avg</div><div class="v" id="homeWeekAvg">—</div></div>
+      <div><div class="k">vs last week</div><div class="v" id="homeWeekDelta">—</div></div>
+      <div><div class="k">Streak</div><div class="v" id="homeStreak">—</div></div>
+    </div>
+  </section>
 
   <!-- Goal -->
   <section class="card">
@@ -211,7 +282,9 @@
     <div class="goalmeta"><span id="goalFrom"></span><span id="goalNow"></span><span id="goalTo"></span></div>
     <div class="eta" id="eta">—</div>
   </section>
+  </div>
 
+  <div class="page" data-page="progress" hidden>
   <!-- Stats -->
   <section class="card">
     <h2>Stats</h2>
@@ -260,21 +333,27 @@
       <div class="chart small"><canvas id="changeChart"></canvas></div>
     </div>
   </section>
+  </div>
 
+  <div class="page" data-page="weeks" hidden>
   <!-- Weeks -->
   <section class="card">
     <h2>Week by week</h2>
     <ul class="list" id="weeks"></ul>
     <button class="more" id="weeksMore">Show more weeks</button>
   </section>
+  </div>
 
+  <div class="page" data-page="history" hidden>
   <!-- Recent days -->
   <section class="card">
-    <h2>Recent days</h2>
+    <h2>History</h2>
     <ul class="list" id="days"></ul>
     <button class="more" id="daysMore">Show more days</button>
   </section>
+  </div>
 
+  <div class="page" data-page="home">
   <!-- Shown only on the original Apps Script link -->
   <section class="card connect" id="phoneCard" hidden>
     <h2>Phone app</h2>
@@ -286,14 +365,33 @@
       <a class="btn2 primary" id="phoneOpen" target="_blank" rel="noopener">Open phone app</a>
     </div>
   </section>
+  </div>
 </div>
+
+<nav class="tabbar" role="tablist" aria-label="Sections">
+  <button role="tab" data-tab="home" class="on" aria-selected="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Home</span>
+  </button>
+  <button role="tab" data-tab="log" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Log</span>
+  </button>
+  <button role="tab" data-tab="progress" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l6 6 3-3 7 7"/><path d="M15 17h5v-5"/></svg><span>Progress</span>
+  </button>
+  <button role="tab" data-tab="weeks" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Weeks</span>
+  </button>
+  <button role="tab" data-tab="history" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="18" r=".6"/></svg><span>History</span>
+  </button>
+</nav>
 <div class="toast" id="toast"></div>
 
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
   const CACHE_KEY = 'weightlog-cache-v1';
-  const state = { data: null, date: null, dailyRange: 30, weeklyRange: 26, view: 'daily', weeksShown: 8, daysShown: 14 };
+  const state = { data: null, date: null, dailyRange: 30, weeklyRange: 26, view: 'daily', tab: 'home', weeksShown: 8, daysShown: 14 };
   const charts = {};
 
   /* ---------- helpers ---------- */
@@ -782,13 +880,84 @@
       </li>`;
     }).join('');
     $('daysMore').hidden = days.length <= state.daysShown;
-    $('days').querySelectorAll('li').forEach((li) => li.onclick = () => { setDate(li.dataset.d); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    $('days').querySelectorAll('li').forEach((li) => li.onclick = () => { setDate(li.dataset.d); showTab('log'); });
   }
   $('daysMore').onclick = () => { state.daysShown += 21; renderDaysList(); };
 
+  /* ---------- tabs ---------- */
+  function showTab(name) {
+    state.tab = name;
+    document.querySelectorAll('.page').forEach((p) => { p.hidden = p.dataset.page !== name; });
+    document.querySelectorAll('.tabbar button').forEach((b) => {
+      const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
+    });
+    window.scrollTo(0, 0);
+    if (!state.data) return;
+    if (name === 'progress') state.view === 'daily' ? renderDaily() : renderWeekly();
+    if (name === 'home') renderHome();
+  }
+  document.querySelectorAll('.tabbar button').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+
+  /* ---------- home ---------- */
+  function renderHome() {
+    const days = state.data.days, t = todayIso(), idx = dayIndex(t), hr = new Date().getHours();
+    $('greet').textContent = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    $('greetDate').textContent = parseIso(t).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ` · Day ${idx + 1}`;
+
+    // Today: what's logged, and one button to log what's missing
+    const rec = dayFor(t);
+    const has = (f) => rec && isNum(rec[f]);
+    const slot = (f, label, color) => `<div class="slot ${has(f) ? '' : 'empty'}"><div class="k"><span class="dot" style="background:var(${color})"></span>${label}</div><div class="v">${has(f) ? rec[f].toFixed(1) : 'Not logged'}</div></div>`;
+    const target = !has('m') && hr < 14 ? 'm' : !has('n') && has('m') ? 'n' : !has('m') ? 'm' : 'n';
+    const cta = !has('m') && !has('n') ? (hr < 14 ? 'Log morning weight' : 'Log today’s weight') : !has('n') ? 'Log night weight' : !has('m') ? 'Add morning weight' : 'Edit today';
+    $('todayBox').innerHTML = `<div class="pair">${slot('m', 'Morning', '--morning')}${slot('n', 'Night', '--night')}</div><button class="save" id="homeLog">${cta}</button>`;
+    $('homeLog').onclick = () => { setDate(t); showTab('log'); setTimeout(() => $(target).focus(), 60); };
+
+    // Trend + sparkline
+    const ld = loggedDays(), tr = trendSeries(ld);
+    const now = tr.length ? tr[tr.length - 1] : null, wkAgo = tr.length > 7 ? tr[tr.length - 8] : null;
+    const dd = isNum(now) && isNum(wkAgo) ? now - wkAgo : null;
+    $('homeTrend').textContent = fmt(now);
+    $('homeTrendDelta').innerHTML = isNum(dd) ? `<span class="${dd > 0 ? 'up' : dd < 0 ? 'down' : ''}">${dd > 0 ? '+' : dd < 0 ? '−' : '±'}${Math.abs(dd).toFixed(2)} in 7 days</span>` : '';
+    const sl = trendSlope(tr, 28);
+    $('homeRate').textContent = isNum(sl) ? `${sl > 0 ? '+' : '−'}${Math.abs(sl * 7).toFixed(2)} kg/week` : '';
+    const last = ld.slice(-30), lastTr = tr.slice(-30);
+    upsert('spark', 'sparkChart', {
+      type: 'line',
+      data: { labels: last.map((d) => short(d.date)), datasets: [
+        { label: 'Morning', data: last.map((d) => isNum(d.m) ? d.m : null), borderColor: 'transparent', backgroundColor: css('--morning'), pointRadius: 1.6, pointHoverRadius: 3, showLine: false },
+        { label: 'Trend', data: lastTr, borderColor: css('--accent'), borderWidth: 2.5, pointRadius: 0, tension: .35, fill: false, dp: 2 }
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, events: [],
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: { x: { display: false }, y: { display: false, grace: '10%' } } }
+    });
+
+    // This week (Mon–Sun, aligned to Day 1)
+    const k = Math.floor(idx / 7), mon = addDays(days[0].date, k * 7);
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $('homeWeekTitle').textContent = `Wk${k} · ${short(mon)} – ${short(addDays(mon, 6))}`;
+    $('weekDots').innerHTML = names.map((n, j) => {
+      const iso = addDays(mon, j), d = dayFor(iso), done = d && isNum(d.m);
+      return `<div class="wd ${done ? 'done' : ''} ${iso === t ? 'today' : ''} ${iso > t ? 'future' : ''}"><i>${done ? d.m.toFixed(1) : ''}</i>${n}</div>`;
+    }).join('');
+    const avgOf = (kk) => { const v = days.slice(kk * 7, kk * 7 + 7).filter((d) => isNum(d.m)).map((d) => d.m); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const wa = avgOf(k), pa = avgOf(k - 1), wd = isNum(wa) && isNum(pa) ? wa - pa : null;
+    $('homeWeekAvg').textContent = fmt(wa, 2);
+    $('homeWeekDelta').innerHTML = isNum(wd) ? `<span class="${wd > 0 ? 'up' : wd < 0 ? 'down' : ''}">${wd > 0 ? '+' : wd < 0 ? '−' : '±'}${Math.abs(wd).toFixed(2)}</span>` : '—';
+    const wk = state.data.weeks.find((w) => w.k === k);
+    $('homeWeekTag').innerHTML = wk ? tagFor(wk.change) : '';
+
+    // Streak: consecutive days with a morning weight, counting back from today (or yesterday if today isn't logged yet)
+    let s = 0, iso = has('m') ? t : addDays(t, -1);
+    while (true) { const d = dayFor(iso); if (!d || !isNum(d.m)) break; s++; iso = addDays(iso, -1); }
+    $('homeStreak').textContent = s + (s === 1 ? ' day' : ' days');
+  }
+
   function renderAll() {
     renderEntry(); renderGoal(); renderStats();
-    state.view === 'daily' ? renderDaily() : renderWeekly();
+    if (state.tab === 'progress') state.view === 'daily' ? renderDaily() : renderWeekly();
+    if (state.tab === 'home') renderHome();
     renderWeeksList(); renderDaysList();
   }
 
@@ -847,8 +1016,6 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  // Focus the field you most likely want: morning before 2pm, night after
-  if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => $(new Date().getHours() < 14 ? 'm' : 'n').focus(), 300);
 })();
 </script>
 </body>
