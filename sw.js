@@ -1,6 +1,6 @@
 // Weight Log service worker: keeps the app itself available offline.
 // Your data is never cached here – the page keeps its own copy and an outbox for offline saves.
-const VERSION = '1795951934989';
+const VERSION = '1795952141519';
 const CACHE = 'weightlog-' + VERSION;
 const CHART = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', CHART];

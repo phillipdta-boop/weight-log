@@ -78,7 +78,12 @@
   .today .slot .k { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .today .slot .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
   .today .slot.empty .v { color: var(--muted); font-weight: 500; font-size: 15px; padding: 5px 0 2px; }
-  .trendrow { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
+  /* minmax(0, 1fr) + min-width: 0 let the sparkline column shrink; a plain 1fr can't go below the canvas's own width */
+  .trendrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
+  .spark { min-width: 0; overflow: hidden; }
+  .spark canvas, .chart canvas { max-width: 100%; }
+  .card, .page { min-width: 0; }
+  html, body { overflow-x: hidden; }
   .trendrow > div:first-child { white-space: nowrap; }
   .trendrow .d { font-size: 12px; margin-top: 2px; }
   .spark { position: relative; height: 64px; }
