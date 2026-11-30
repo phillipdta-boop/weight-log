@@ -3,7 +3,7 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Weight Log</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -250,6 +250,37 @@
   .tabbar button.on { color: var(--accent); }
   .tabbar button:active { background: none; }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* No page zoom: no double-tap zoom, and 16px+ inputs so iOS doesn't zoom on focus */
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .note, .connect textarea, input, select, textarea { font-size: max(16px, 1em); }
+
+  /* Chart expand button */
+  .chart-tools { display: flex; align-items: center; gap: 8px; }
+  .expand { width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--well); color: var(--text-2); display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+  .expand svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .expand:active { transform: scale(.94); }
+
+  /* Full-screen chart viewer (the only place zoom is allowed) */
+  body.fs-open { overflow: hidden; }
+  .fs { position: fixed; inset: 0; z-index: 50; background: var(--surface); display: flex; flex-direction: column; gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+    touch-action: none; user-select: none; -webkit-user-select: none; }
+  /* iPhone can't lock orientation, so in portrait we rotate the viewer itself 90° */
+  .fs.rotated { inset: auto; top: 0; left: 0; transform-origin: top left; transform: rotate(90deg) translateY(-100%); padding: 10px 18px; }
+  .fs-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .fs-title { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+  .fs-range { font-size: 13px; color: var(--text-2); }
+  .fs-actions { display: flex; gap: 8px; }
+  .fs-btn { border: 0; background: var(--well); color: var(--text); font: 600 14px var(--font); padding: 0 14px; height: 38px; border-radius: 12px; cursor: pointer; }
+  .fs-close { width: 38px; padding: 0; font-size: 18px; }
+  .fs-area { position: relative; flex: 1; min-height: 0; min-width: 0; touch-action: none; cursor: grab; }
+  .fs-area:active { cursor: grabbing; }
+  .fs-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-2); }
+  .fs-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .fs-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--text); color: var(--surface); font-size: 13px; font-weight: 600;
+    padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s ease; white-space: nowrap; }
+  .fs-hint.gone { opacity: 0; }
 </style>
 </head>
 <body>
@@ -365,8 +396,11 @@
           <span><i class="swatch dash"></i>Trend</span>
           <span><i class="swatch goal"></i>Goal</span>
         </div>
-        <div class="chips" id="dailyRange">
-          <button data-r="30" class="on">30D</button><button data-r="90">90D</button><button data-r="365">1Y</button><button data-r="0">All</button>
+        <div class="chart-tools">
+          <div class="chips" id="dailyRange">
+            <button data-r="30" class="on">30D</button><button data-r="90">90D</button><button data-r="365">1Y</button><button data-r="0">All</button>
+          </div>
+          <button class="expand" data-fs="daily" aria-label="Open daily chart full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         </div>
       </div>
       <div class="chart"><canvas id="dailyChart"></canvas></div>
@@ -379,15 +413,21 @@
           <span><i class="swatch" style="background:var(--night)"></i>Weekly average</span>
           <span><i class="swatch goal"></i>Goal</span>
         </div>
-        <div class="chips" id="weeklyRange">
-          <button data-r="12">12W</button><button data-r="26" class="on">26W</button><button data-r="0">All</button>
+        <div class="chart-tools">
+          <div class="chips" id="weeklyRange">
+            <button data-r="12">12W</button><button data-r="26" class="on">26W</button><button data-r="0">All</button>
+          </div>
+          <button class="expand" data-fs="weekly" aria-label="Open weekly chart full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         </div>
       </div>
       <div class="chart"><canvas id="weeklyChart"></canvas></div>
-      <div class="legend" style="margin-top:14px">
-        <span>Change vs last Monday —</span>
-        <span><i class="swatch" style="background:var(--loss)"></i>Lost</span>
-        <span><i class="swatch" style="background:var(--gain)"></i>Gained</span>
+      <div class="row" style="margin-top:14px">
+        <div class="legend">
+          <span>Change vs last Monday</span>
+          <span><i class="swatch" style="background:var(--loss)"></i>Lost</span>
+          <span><i class="swatch" style="background:var(--gain)"></i>Gained</span>
+        </div>
+        <button class="expand" data-fs="change" aria-label="Open weekly change chart full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       </div>
       <div class="chart small"><canvas id="changeChart"></canvas></div>
     </div>
@@ -444,6 +484,23 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="18" r=".6"/></svg><span>History</span>
   </button>
 </nav>
+<div class="fs" id="fs" hidden role="dialog" aria-modal="true" aria-labelledby="fsTitle">
+  <div class="fs-bar">
+    <div>
+      <div class="fs-title" id="fsTitle"></div>
+      <div class="fs-range" id="fsRange"></div>
+    </div>
+    <div class="fs-actions">
+      <button class="fs-btn" id="fsAll">Show all</button>
+      <button class="fs-btn fs-close" id="fsClose" aria-label="Close full screen chart">✕</button>
+    </div>
+  </div>
+  <div class="fs-legend" id="fsLegend"></div>
+  <div class="fs-area" id="fsArea">
+    <canvas id="fsChart"></canvas>
+    <div class="fs-hint" id="fsHint">Pinch to zoom · drag to move · double-tap to reset</div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -844,13 +901,14 @@
     return [{ label: 'Goal', data: Array(n).fill(g), borderColor: css('--loss'), backgroundColor: css('--loss'), borderWidth: 1.5, borderDash: [2, 4], pointRadius: 0, pointHoverRadius: 0, dp: 1 }];
   }
 
-  function renderDaily() {
+  // Chart builders: range = number of most recent points to include (0 = everything)
+  function buildDailyCfg(range) {
     const days = loggedDays();
     const avg = trendSeries(days);
-    const from = state.dailyRange ? Math.max(0, days.length - state.dailyRange) : 0;
+    const from = range ? Math.max(0, days.length - range) : 0;
     const slice = days.slice(from);
     const pts = slice.length > 120 ? 0 : 2.5;
-    upsert('daily', 'dailyChart', {
+    return {
       type: 'line',
       data: {
         labels: slice.map((d) => short(d.date)),
@@ -862,17 +920,18 @@
         ]
       },
       options: baseOptions()
-    });
+    };
   }
+  function renderDaily() { upsert('daily', 'dailyChart', buildDailyCfg(state.dailyRange)); }
 
-  function renderWeekly() {
+  function buildWeeklyCfgs(range) {
     let weeks = state.data.weeks.filter((w) => isNum(w.mon) || isNum(w.avg));
-    if (state.weeklyRange) weeks = weeks.slice(-state.weeklyRange);
+    if (range) weeks = weeks.slice(-range);
     const labels = weeks.map((w) => w.label);
     const titleCb = { title: (items) => { const w = weeks[items[0].dataIndex]; return w.label + (w.monday ? ' · w/c ' + short(w.monday) : ''); } };
     const o1 = baseOptions();
     o1.plugins.tooltip.callbacks = Object.assign({}, o1.plugins.tooltip.callbacks, titleCb);
-    upsert('weekly', 'weeklyChart', {
+    const line = {
       type: 'line',
       data: { labels, datasets: [
         { label: 'Monday', data: weeks.map((w) => w.mon), borderColor: css('--morning'), backgroundColor: css('--morning'), borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2, spanGaps: true },
@@ -880,19 +939,25 @@
         ...goalDataset(weeks.length)
       ] },
       options: o1
-    });
+    };
     const o2 = baseOptions();
     o2.plugins.tooltip.callbacks = Object.assign({}, titleCb, {
       label: (c) => { const v = c.parsed.y; return !isNum(v) ? ' —' : ' ' + weekLabel(v) + ' · ' + (v > 0 ? 'lost ' + v.toFixed(1) + ' kg' : v < 0 ? 'gained ' + (-v).toFixed(1) + ' kg' : 'no change'); }
     });
     o2.scales.y.grid.color = (ctx) => ctx.tick.value === 0 ? css('--muted') : css('--grid');
-    upsert('change', 'changeChart', {
+    const change = {
       type: 'bar',
       data: { labels, datasets: [{ label: 'Change', data: weeks.map((w) => w.change),
         backgroundColor: weeks.map((w) => (w.change || 0) >= 0 ? css('--loss') : css('--gain')),
         borderRadius: 4, borderSkipped: false, maxBarThickness: 22, categoryPercentage: .8, barPercentage: .9 }] },
       options: o2
-    });
+    };
+    return { line, change };
+  }
+  function renderWeekly() {
+    const c = buildWeeklyCfgs(state.weeklyRange);
+    upsert('weekly', 'weeklyChart', c.line);
+    upsert('change', 'changeChart', c.change);
   }
 
   document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => {
@@ -910,6 +975,196 @@
   }
   chipGroup('dailyRange', 'dailyRange', renderDaily);
   chipGroup('weeklyRange', 'weeklyRange', renderWeekly);
+
+  /* ---------- no page zoom (the full-screen chart viewer is the only exception) ---------- */
+  const inViewer = (e) => e.target && e.target.closest && e.target.closest('#fs');
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && !inViewer(e)) e.preventDefault(); }, { passive: false });
+  document.addEventListener('wheel', (e) => { if (e.ctrlKey && !inViewer(e)) e.preventDefault(); }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) e.preventDefault();
+    if (e.key === 'Escape' && !$('fs').hidden) closeFs();
+  });
+
+  /* ---------- full-screen chart viewer ----------
+     Opens landscape (Android locks the screen; iPhone can't, so the viewer rotates itself 90°).
+     Pinch = zoom the time axis, drag = move, tap = read values, double-tap / "Show all" = everything. */
+  const fsv = { chart: null, kind: null, rotated: false, locked: false, wentFull: false, n: 0, min: 0, max: 0,
+    pointers: new Map(), start: null, lastTap: 0, hintTimer: null };
+
+  async function openFs(kind) {
+    if (!state.data) return;
+    let cfg, range, title, unit, legend;
+    if (kind === 'daily') {
+      cfg = buildDailyCfg(0); range = state.dailyRange; title = 'Daily weight'; unit = 'days';
+      legend = [['--morning', 'Morning'], ['--night', 'Night'], ['--trend', 'Trend', 'dash'], ['--loss', 'Goal', 'goal']];
+    } else {
+      const c = buildWeeklyCfgs(0); range = state.weeklyRange; unit = 'weeks';
+      cfg = kind === 'weekly' ? c.line : c.change;
+      title = kind === 'weekly' ? 'Weekly weight' : 'Change vs last Monday';
+      legend = kind === 'weekly' ? [['--morning', 'Monday weight'], ['--night', 'Weekly average'], ['--loss', 'Goal', 'goal']] : [['--loss', 'Lost'], ['--gain', 'Gained']];
+    }
+    fsv.kind = kind; fsv.unit = unit;
+    fsv.n = cfg.data.labels.length;
+    fsv.max = fsv.n - 1;
+    fsv.min = range ? Math.max(0, fsv.n - range) : 0;
+
+    // Bigger type, no built-in events (the viewer drives tooltips itself so it works when rotated)
+    const o = cfg.options;
+    o.animation = false; o.events = [];
+    o.scales.x.ticks.maxTicksLimit = 10; o.scales.x.ticks.font = { size: 12 }; o.scales.y.ticks.font = { size: 12 };
+    o.plugins.tooltip.padding = 12; o.plugins.tooltip.titleFont = { size: 14 }; o.plugins.tooltip.bodyFont = { size: 13 };
+
+    $('fsTitle').textContent = title;
+    $('fsLegend').innerHTML = legend.map(([v, l, cls]) => `<span><i class="swatch ${cls || ''}" style="background:var(${v})"></i>${l}</span>`).join('');
+    $('fs').hidden = false;
+    document.body.classList.add('fs-open');
+
+    // Draw straight away (rotated if the phone is upright), then ask for the real thing
+    layoutFs();
+    if (fsv.chart) fsv.chart.destroy();
+    fsv.chart = new Chart($('fsChart'), cfg);
+    applyView();
+
+    const hint = $('fsHint'); hint.classList.remove('gone');
+    clearTimeout(fsv.hintTimer); fsv.hintTimer = setTimeout(() => hint.classList.add('gone'), 3500);
+
+    // Android: real full screen + landscape lock. iPhone: these aren't available, so the rotated view stays.
+    // Never awaited before drawing: some browsers leave these promises pending.
+    fsv.wentFull = false;
+    const el = document.documentElement;
+    const full = el.requestFullscreen && !document.fullscreenElement
+      ? el.requestFullscreen({ navigationUI: 'hide' }).then(() => { fsv.wentFull = true; })
+      : Promise.resolve();
+    full.catch(() => {})
+      .then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null)
+      .catch(() => {})
+      .then(() => { if (!$('fs').hidden) setTimeout(layoutFs, 150); });
+  }
+
+  async function closeFs() {
+    if ($('fs').hidden) return;
+    $('fs').hidden = true;
+    document.body.classList.remove('fs-open');
+    if (fsv.chart) { fsv.chart.destroy(); fsv.chart = null; }
+    fsv.pointers.clear();
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+  }
+
+  function layoutFs() {
+    const el = $('fs');
+    const touch = matchMedia('(pointer: coarse)').matches;
+    fsv.rotated = touch && innerHeight > innerWidth;   // still portrait → rotate the viewer
+    el.classList.toggle('rotated', fsv.rotated);
+    el.style.width = fsv.rotated ? innerHeight + 'px' : '';
+    el.style.height = fsv.rotated ? innerWidth + 'px' : '';
+    if (fsv.chart) { fsv.chart.resize(); applyView(); }
+  }
+  addEventListener('resize', () => { if (!$('fs').hidden) layoutFs(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsv.wentFull && !$('fs').hidden) closeFs(); });
+
+  function applyView() {
+    const c = fsv.chart; if (!c) return;
+    const lo = Math.round(fsv.min), hi = Math.round(fsv.max), vis = hi - lo + 1;
+    c.options.scales.x.min = lo; c.options.scales.x.max = hi;
+    if (c.config.type === 'line') {
+      const r = vis > 150 ? 0 : vis > 60 ? 1.5 : vis > 20 ? 2.5 : 4;
+      c.data.datasets.forEach((d) => { if (d.label !== 'Goal' && d.label !== 'Trend') d.pointRadius = r; });
+    }
+    c.tooltip.setActiveElements([], { x: 0, y: 0 }); c.setActiveElements([]);
+    c.update('none');
+    $('fsRange').textContent = `${c.data.labels[lo]} – ${c.data.labels[hi]} · ${vis} ${fsv.unit}`;
+    $('fsAll').hidden = lo === 0 && hi === fsv.n - 1;
+  }
+
+  const minSpan = () => Math.min(6, fsv.n - 1);   // never zoom in past ~7 points
+  function setView(min, span) {
+    span = Math.max(minSpan(), Math.min(fsv.n - 1, span));
+    min = Math.max(0, Math.min(fsv.n - 1 - span, min));
+    fsv.min = min; fsv.max = min + span;
+    applyView();
+  }
+  const plotFrac = (px) => { const s = fsv.chart.scales.x; return Math.min(1, Math.max(0, (px - s.left) / Math.max(1, s.right - s.left))); };
+
+  // Screen point → canvas point, undoing the 90° rotation when the viewer is rotated
+  function toCanvas(clientX, clientY) {
+    const area = $('fsArea');
+    const lx = fsv.rotated ? clientY : clientX;
+    const ly = fsv.rotated ? innerWidth - clientX : clientY;
+    return { x: lx - area.offsetLeft, y: ly - area.offsetTop };
+  }
+
+  function showTip(px) {
+    const c = fsv.chart; if (!c) return;
+    let idx = c.scales.x.getValueForPixel(px);
+    idx = Math.max(Math.round(fsv.min), Math.min(Math.round(fsv.max), Math.round(idx)));
+    const els = c.data.datasets.map((d, i) => ({ datasetIndex: i, index: idx }))
+      .filter((e) => c.data.datasets[e.datasetIndex].label !== 'Goal' && isNum(c.data.datasets[e.datasetIndex].data[idx]));
+    if (!els.length) return;
+    c.setActiveElements(els);
+    c.tooltip.setActiveElements(els, { x: c.scales.x.getPixelForValue(idx), y: c.chartArea.top + 10 });
+    c.update('none');
+  }
+
+  const area = $('fsArea');
+  area.addEventListener('pointerdown', (e) => {
+    try { area.setPointerCapture(e.pointerId); } catch (err) {}
+    fsv.pointers.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+    const pts = [...fsv.pointers.values()];
+    if (pts.length === 1) fsv.start = { mode: 'pan', x: pts[0].x, y: pts[0].y, min: fsv.min, span: fsv.max - fsv.min, t: Date.now(), moved: false };
+    if (pts.length === 2) {
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = (pts[0].x + pts[1].x) / 2;
+      fsv.start = { mode: 'pinch', d, frac: plotFrac(mid), min: fsv.min, span: fsv.max - fsv.min, moved: true };
+    }
+    $('fsHint').classList.add('gone');
+  });
+  area.addEventListener('pointermove', (e) => {
+    if (!fsv.chart) return;
+    const p = toCanvas(e.clientX, e.clientY);
+    if (!fsv.pointers.has(e.pointerId)) { if (e.pointerType === 'mouse') showTip(p.x); return; }   // mouse hover
+    fsv.pointers.set(e.pointerId, p);
+    const s = fsv.start; if (!s) return;
+    const pts = [...fsv.pointers.values()];
+    if (s.mode === 'pinch' && pts.length >= 2) {
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const span = s.span * s.d / Math.max(10, d);
+      const anchor = s.min + s.frac * s.span;
+      setView(anchor - s.frac * Math.max(minSpan(), Math.min(fsv.n - 1, span)), span);
+    } else if (s.mode === 'pan') {
+      const dx = p.x - s.x;
+      if (!s.moved && Math.abs(dx) + Math.abs(p.y - s.y) < 8) return;
+      s.moved = true;
+      const sc = fsv.chart.scales.x;
+      setView(s.min - dx / Math.max(1, sc.right - sc.left) * s.span, s.span);
+    }
+  });
+  const endPointer = (e) => {
+    const s = fsv.start;
+    fsv.pointers.delete(e.pointerId);
+    if (s && s.mode === 'pan' && !s.moved && e.type === 'pointerup') {
+      const now = Date.now();
+      if (now - fsv.lastTap < 320) { setView(0, fsv.n - 1); fsv.lastTap = 0; }   // double-tap: show everything
+      else { fsv.lastTap = now; showTip(s.x); }
+    }
+    // Lifting one finger of a pinch continues as a pan from where it is
+    const pts = [...fsv.pointers.values()];
+    fsv.start = pts.length === 1 ? { mode: 'pan', x: pts[0].x, y: pts[0].y, min: fsv.min, span: fsv.max - fsv.min, moved: true } : null;
+  };
+  area.addEventListener('pointerup', endPointer);
+  area.addEventListener('pointercancel', endPointer);
+  area.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && fsv.chart) { fsv.chart.tooltip.setActiveElements([], { x: 0, y: 0 }); fsv.chart.update('none'); } });
+  area.addEventListener('wheel', (e) => {   // desktop: scroll to zoom
+    e.preventDefault(); if (!fsv.chart) return;
+    const p = toCanvas(e.clientX, e.clientY), f = plotFrac(p.x), span = fsv.max - fsv.min;
+    const ns = Math.max(minSpan(), Math.min(fsv.n - 1, span * (e.deltaY > 0 ? 1.2 : 1 / 1.2)));
+    setView(fsv.min + f * span - f * ns, ns);
+  }, { passive: false });
+
+  document.querySelectorAll('.expand').forEach((b) => b.onclick = () => openFs(b.dataset.fs));
+  $('fsClose').onclick = closeFs;
+  $('fsAll').onclick = () => setView(0, fsv.n - 1);
 
   /* ---------- lists ---------- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
