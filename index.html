@@ -307,9 +307,15 @@
   .fs-close { width: 38px; padding: 0; font-size: 18px; }
   .fs-area { position: relative; flex: 1; min-height: 0; min-width: 0; touch-action: none; cursor: grab; }
   .fs-area:active { cursor: grabbing; }
-  .fs-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-2); flex: 1; justify-content: center; min-width: 0; }
-  .fs-bar > div:first-child { flex: none; }
+  .fs-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-2); }
+  .fs-bar > div:first-child { flex: none; min-width: 0; }
+  .fs-title { white-space: nowrap; }
+  .fs-chips { flex: 1; justify-content: center; }
+  .fs-chips button { padding: 6px 12px; font-size: 13px; }
   .fs.rotated, .fs { gap: 6px; }
+  /* Turned sideways on an upright iPhone, the viewer's left edge sits under the status bar / Dynamic Island
+     and its right edge over the home indicator, so pad those by the phone's safe areas */
+  .fs.rotated { padding: 10px max(18px, calc(env(safe-area-inset-bottom) + 10px)) 10px max(18px, calc(env(safe-area-inset-top) + 8px)); }
   .fs-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .fs-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--text); color: var(--surface); font-size: 13px; font-weight: 600;
     padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s ease; white-space: nowrap; }
@@ -529,12 +535,12 @@
       <div class="fs-title" id="fsTitle"></div>
       <div class="fs-range" id="fsRange"></div>
     </div>
-    <div class="fs-legend" id="fsLegend"></div>
+    <div class="chips fs-chips" id="fsChips" role="group" aria-label="Date range"></div>
     <div class="fs-actions">
-      <button class="fs-btn" id="fsAll">Show all</button>
       <button class="fs-btn fs-close" id="fsClose" aria-label="Close full screen chart">✕</button>
     </div>
   </div>
+  <div class="fs-legend" id="fsLegend"></div>
   <div class="fs-area" id="fsArea">
     <canvas id="fsChart"></canvas>
     <div class="fs-hint" id="fsHint">Pinch to zoom · drag to move · double-tap to reset</div>
@@ -1064,6 +1070,10 @@
       legend = kind === 'weekly' ? [['--morning', 'Monday weight'], ['--night', 'Weekly average'], ['--loss', 'Goal', 'goal']] : [['--loss', 'Lost'], ['--gain', 'Gained']];
     }
     fsv.kind = kind; fsv.unit = unit;
+    // Same range buttons as on the Progress tab
+    fsv.ranges = kind === 'daily' ? [[30, '30D'], [90, '90D'], [365, '1Y'], [0, 'All']] : [[12, '12W'], [26, '26W'], [0, 'All']];
+    $('fsChips').innerHTML = fsv.ranges.map(([r, l]) => `<button data-r="${r}">${l}</button>`).join('');
+    $('fsChips').querySelectorAll('button').forEach((b) => b.onclick = () => setRange(+b.dataset.r));
     fsv.n = cfg.data.labels.length;
     fsv.max = fsv.n - 1;
     fsv.min = range ? Math.max(0, fsv.n - range) : 0;
@@ -1149,7 +1159,12 @@
     c.tooltip.setActiveElements([], { x: 0, y: 0 }); c.setActiveElements([]);
     c.update('none');
     $('fsRange').textContent = `${c.data.labels[lo]} – ${c.data.labels[hi]} · ${vis} ${fsv.unit}`;
-    $('fsAll').hidden = lo === 0 && hi === fsv.n - 1;
+    // Highlight the range button that matches what's on screen (none after a custom pinch/drag)
+    $('fsChips').querySelectorAll('button').forEach((b) => {
+      const r = +b.dataset.r;
+      const want = r ? Math.min(r, fsv.n) : fsv.n;
+      b.classList.toggle('on', hi === fsv.n - 1 && vis === want);
+    });
   }
 
   const minSpan = () => Math.min(6, fsv.n - 1);   // never zoom in past ~7 points
@@ -1238,7 +1253,12 @@
 
   document.querySelectorAll('.expand').forEach((b) => b.onclick = () => openFs(b.dataset.fs));
   $('fsClose').onclick = closeFs;
-  $('fsAll').onclick = () => setView(0, fsv.n - 1);
+  // Range button: the most recent N days/weeks (0 = everything)
+  function setRange(r) {
+    const span = (r ? Math.min(r, fsv.n) : fsv.n) - 1;
+    fsv.min = fsv.n - 1 - span; fsv.max = fsv.n - 1;   // bypasses the 7-point minimum so 12W etc. are exact
+    applyView();
+  }
 
   /* ---------- lists ---------- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1423,7 +1443,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796008357403';
+  const BUILD = '1796008660080';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
