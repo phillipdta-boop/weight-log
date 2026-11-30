@@ -271,8 +271,11 @@
 
   /* App frame: the window never scrolls. Only the content area scrolls, and the tab bar sits in normal
      flow underneath it, so it can't be shifted by short pages, iOS scroll quirks or the keyboard. */
-  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  /* --app-h is the measured window height (set by script). Not 100vh/100dvh: in iPhone home-screen apps
+     with a translucent status bar those come out shorter than the screen, leaving a gap under the tab bar. */
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  html { height: var(--app-h, 100%); }
+  body { display: flex; flex-direction: column; height: var(--app-h, 100%); }
   .scroller { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
   .wrap { padding-bottom: 24px !important; }
   .tabbar { position: relative; left: auto; right: auto; bottom: auto; flex: none; }
@@ -542,6 +545,18 @@
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
+
+  /* App frame height = the real window height (see --app-h in the CSS). Re-measured on rotate/resize;
+     a few delayed re-measures catch iOS, which reports the new size a moment after rotating. */
+  function setAppHeight() { document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px'); }
+  setAppHeight();
+  addEventListener('resize', setAppHeight);
+  addEventListener('orientationchange', () => [100, 300, 600].forEach((ms) => setTimeout(setAppHeight, ms)));
+  addEventListener('pageshow', setAppHeight);
+  setInterval(() => { if (document.body && document.body.offsetHeight !== window.innerHeight) setAppHeight(); }, 1000);   // safety net if a resize event is missed
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setAppHeight(); });
+  // iOS can leave the window nudged up after the keyboard closes; put it back
+  document.addEventListener('focusout', () => setTimeout(() => { if (window.scrollY) window.scrollTo(0, 0); setAppHeight(); }, 120));
   const CACHE_KEY = 'weightlog-cache-v1';
   const state = { data: null, date: null, dailyRange: 30, weeklyRange: 26, view: 'daily', tab: 'home', weeksShown: 8, daysShown: 14 };
   const charts = {};
@@ -1408,7 +1423,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796008127077';
+  const BUILD = '1796008357403';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
