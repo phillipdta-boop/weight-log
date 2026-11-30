@@ -554,12 +554,26 @@
 
   /* App frame height = the real window height (see --app-h in the CSS). Re-measured on rotate/resize;
      a few delayed re-measures catch iOS, which reports the new size a moment after rotating. */
-  function setAppHeight() { document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px'); }
+  // iPhone home-screen apps always cover the whole physical screen, but iOS sometimes reports innerHeight short
+  // by the status-bar height (after rotating or returning from the background), which lifts the tab bar.
+  // There we use the screen's own size, never less. screen.width/height on iOS are always the upright values.
+  const IOS_STANDALONE = (window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+    && /iPhone|iPad|iPod/.test(navigator.userAgent);
+  function appHeight() {
+    let h = window.innerHeight;
+    if (IOS_STANDALONE && !document.body.classList.contains('typing')) {
+      const upright = window.innerHeight >= window.innerWidth;
+      const full = upright ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+      h = Math.max(h, full);
+    }
+    return h;
+  }
+  function setAppHeight() { document.documentElement.style.setProperty('--app-h', appHeight() + 'px'); }
   setAppHeight();
   addEventListener('resize', setAppHeight);
   addEventListener('orientationchange', () => [100, 300, 600].forEach((ms) => setTimeout(setAppHeight, ms)));
   addEventListener('pageshow', setAppHeight);
-  setInterval(() => { if (document.body && document.body.offsetHeight !== window.innerHeight) setAppHeight(); }, 1000);   // safety net if a resize event is missed
+  setInterval(() => { if (document.body && document.body.offsetHeight !== appHeight()) setAppHeight(); }, 1000);   // safety net if a resize event is missed
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setAppHeight(); });
   // iOS can leave the window nudged up after the keyboard closes; put it back
   document.addEventListener('focusout', () => setTimeout(() => { if (window.scrollY) window.scrollTo(0, 0); setAppHeight(); }, 120));
@@ -1443,7 +1457,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796008660080';
+  const BUILD = '1796011296490';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
