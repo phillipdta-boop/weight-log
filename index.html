@@ -249,6 +249,9 @@
   .tabbar button.on svg { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .tabbar button.on { color: var(--accent); }
   .tabbar button:active { background: none; }
+  .appver { text-align: center; font-size: 12px; color: var(--muted); margin: 18px 0 6px; }
+  .appver .link { font-size: 12px; }
+
   /* Page title icon: the same glyph as the active tab, so the header and the bar point at each other */
   .titlerow { display: flex; align-items: center; gap: 12px; }
   .page-icon { width: 38px; height: 38px; border-radius: 12px; flex: none; display: grid; place-items: center;
@@ -470,6 +473,7 @@
     <ul class="list" id="days"></ul>
     <button class="more" id="daysMore">Show more days</button>
   </section>
+  <p class="appver" id="appVer" hidden></p>
   </div>
 
   <div class="page" data-page="home">
@@ -1389,6 +1393,49 @@
     } catch (e) {}
   }
 
+  /* ---------- phone app updates ----------
+     The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
+     refresh the service worker and reload from a fresh URL (skipping any cached page). */
+  const BUILD = '1796007691810';
+  let updatePending = false;
+  const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+
+  async function checkForUpdate(manual) {
+    if (IS_GAS || BUILD.startsWith('__')) return;
+    let latest = null;
+    try { latest = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).build; }
+    catch (e) { if (manual) toast(navigator.onLine ? 'Couldn’t check for updates' : 'You’re offline'); return; }
+    if (!latest || latest === BUILD) { if (manual) toast('You’re on the latest version'); return; }
+    applyUpdate(latest, manual);
+  }
+
+  async function applyUpdate(latest, manual) {
+    // Never interrupt typing, a save in progress, or saves still waiting to sync
+    if (document.body.classList.contains('typing') || saveBusy || outbox.length || !$('fs').hidden) {
+      if (!updatePending) { updatePending = true; toast('Update ready — it will apply when you’re done'); }
+      setTimeout(() => applyUpdate(latest), 5000);
+      return;
+    }
+    // Loop guard: try each new build at most once per session
+    const key = 'weightlog-updating-' + latest;
+    if (!manual && sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+    location.replace(location.pathname + '?v=' + latest);
+  }
+
+  function setupUpdates() {
+    const el = $('appVer');
+    el.hidden = false;
+    el.innerHTML = `Version ${esc(buildLabel(BUILD))} · <button class="link" id="checkUpd">Check for updates</button>`;
+    $('checkUpd').onclick = () => checkForUpdate(true);
+    // Tidy the ?v= marker out of the address once we're on the new version
+    if (location.search.includes('v=')) history.replaceState(null, '', location.pathname + location.hash);
+    setTimeout(() => checkForUpdate(false), 1500);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(false); });
+    setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
+  }
+
   /* ---------- boot ---------- */
   setPageIcon(state.tab);
   try { const cached = JSON.parse(localStorage.getItem(CACHE_KEY)); if (cached && cached.days) setData(cached, true); } catch (e) {}
@@ -1405,7 +1452,8 @@
     }
     if (!getConn()) { $('connect').hidden = false; document.body.classList.add('unconnected'); }
     else { refresh(); flush(); }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    setupUpdates();
   }
 
 })();
