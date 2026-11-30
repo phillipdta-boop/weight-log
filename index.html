@@ -265,9 +265,19 @@
 
   /* While typing, the keyboard would push the tab bar up the screen; tuck it away like native apps do */
   .tabbar { transition: transform .2s ease, opacity .2s ease; }
-  body.typing .tabbar { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  body.typing .tabbar { display: none; }
   @media (prefers-reduced-motion: reduce) { .tabbar { transition: none; } }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* App frame: the window never scrolls. Only the content area scrolls, and the tab bar sits in normal
+     flow underneath it, so it can't be shifted by short pages, iOS scroll quirks or the keyboard. */
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .scroller { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+  .wrap { padding-bottom: 24px !important; }
+  .tabbar { position: relative; left: auto; right: auto; bottom: auto; flex: none; }
+  .toast { bottom: calc(90px + env(safe-area-inset-bottom)) !important; }
+  body.unconnected .toast, body.typing .toast { bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
 
   /* No page zoom: no double-tap zoom, and 16px+ inputs so iOS doesn't zoom on focus */
   html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -304,6 +314,7 @@
 </style>
 </head>
 <body>
+<main class="scroller" id="scroller">
 <div class="wrap">
   <header>
     <div>
@@ -490,6 +501,7 @@
   </section>
   </div>
 </div>
+</main>
 
 <nav class="tabbar" role="tablist" aria-label="Sections">
   <button role="tab" data-tab="home" class="on" aria-selected="true">
@@ -1287,7 +1299,7 @@
     document.querySelectorAll('.tabbar button').forEach((b) => {
       const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
     });
-    window.scrollTo(0, 0);
+    $('scroller').scrollTop = 0;
     if (!state.data) return;
     if (name === 'progress') state.view === 'daily' ? renderDaily() : renderWeekly();
     if (name === 'home') renderHome();
@@ -1396,7 +1408,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796007691810';
+  const BUILD = '1796008127077';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
