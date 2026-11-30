@@ -249,6 +249,21 @@
   .tabbar button.on svg { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .tabbar button.on { color: var(--accent); }
   .tabbar button:active { background: none; }
+  /* Page title icon: the same glyph as the active tab, so the header and the bar point at each other */
+  .titlerow { display: flex; align-items: center; gap: 12px; }
+  .page-icon { width: 38px; height: 38px; border-radius: 12px; flex: none; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .page-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .page-icon:empty { display: none; }
+  header .sub { margin-left: 50px; }
+  .page-icon.swap { animation: iconin .22s ease-out; }
+  @keyframes iconin { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .page-icon.swap { animation: none; } }
+
+  /* While typing, the keyboard would push the tab bar up the screen; tuck it away like native apps do */
+  .tabbar { transition: transform .2s ease, opacity .2s ease; }
+  body.typing .tabbar { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .tabbar { transition: none; } }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* No page zoom: no double-tap zoom, and 16px+ inputs so iOS doesn't zoom on focus */
@@ -276,7 +291,9 @@
   .fs-close { width: 38px; padding: 0; font-size: 18px; }
   .fs-area { position: relative; flex: 1; min-height: 0; min-width: 0; touch-action: none; cursor: grab; }
   .fs-area:active { cursor: grabbing; }
-  .fs-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-2); }
+  .fs-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-2); flex: 1; justify-content: center; min-width: 0; }
+  .fs-bar > div:first-child { flex: none; }
+  .fs.rotated, .fs { gap: 6px; }
   .fs-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .fs-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--text); color: var(--surface); font-size: 13px; font-weight: 600;
     padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s ease; white-space: nowrap; }
@@ -287,7 +304,10 @@
 <div class="wrap">
   <header>
     <div>
-      <h1 id="pageTitle">Weight Log</h1>
+      <div class="titlerow">
+        <span class="page-icon" id="pageIcon" aria-hidden="true"></span>
+        <h1 id="pageTitle">Weight Log</h1>
+      </div>
       <div class="sub" id="dayCount"></div>
     </div>
     <span class="pill" id="sync" hidden></span>
@@ -490,12 +510,12 @@
       <div class="fs-title" id="fsTitle"></div>
       <div class="fs-range" id="fsRange"></div>
     </div>
+    <div class="fs-legend" id="fsLegend"></div>
     <div class="fs-actions">
       <button class="fs-btn" id="fsAll">Show all</button>
       <button class="fs-btn fs-close" id="fsClose" aria-label="Close full screen chart">✕</button>
     </div>
   </div>
-  <div class="fs-legend" id="fsLegend"></div>
   <div class="fs-area" id="fsArea">
     <canvas id="fsChart"></canvas>
     <div class="fs-hint" id="fsHint">Pinch to zoom · drag to move · double-tap to reset</div>
@@ -976,6 +996,14 @@
   chipGroup('dailyRange', 'dailyRange', renderDaily);
   chipGroup('weeklyRange', 'weeklyRange', renderWeekly);
 
+  /* ---------- hide the tab bar while the keyboard is up ---------- */
+  const isTextField = (el) => el && el.matches && el.matches('input:not([type=date]), textarea');
+  document.addEventListener('focusin', (e) => { if (isTextField(e.target)) document.body.classList.add('typing'); });
+  document.addEventListener('focusout', () => {
+    // Wait a beat: moving from Morning to Night shouldn't flash the bar
+    setTimeout(() => { if (!isTextField(document.activeElement)) document.body.classList.remove('typing'); }, 80);
+  });
+
   /* ---------- no page zoom (the full-screen chart viewer is the only exception) ---------- */
   const inViewer = (e) => e.target && e.target.closest && e.target.closest('#fs');
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
@@ -1011,6 +1039,9 @@
 
     // Bigger type, no built-in events (the viewer drives tooltips itself so it works when rotated)
     const o = cfg.options;
+    // responsive: false — Chart.js measures with getBoundingClientRect(), which returns the *rotated* box
+    // (width and height swapped) and squeezes the chart. We size it ourselves from the layout size instead.
+    o.responsive = false; o.maintainAspectRatio = false;
     o.animation = false; o.events = [];
     o.scales.x.ticks.maxTicksLimit = 10; o.scales.x.ticks.font = { size: 12 }; o.scales.y.ticks.font = { size: 12 };
     o.plugins.tooltip.padding = 12; o.plugins.tooltip.titleFont = { size: 14 }; o.plugins.tooltip.bodyFont = { size: 13 };
@@ -1024,6 +1055,7 @@
     layoutFs();
     if (fsv.chart) fsv.chart.destroy();
     fsv.chart = new Chart($('fsChart'), cfg);
+    sizeFsChart();
     applyView();
 
     const hint = $('fsHint'); hint.classList.remove('gone');
@@ -1039,7 +1071,7 @@
     full.catch(() => {})
       .then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null)
       .catch(() => {})
-      .then(() => { if (!$('fs').hidden) setTimeout(layoutFs, 150); });
+      .then(relayoutFs);
   }
 
   async function closeFs() {
@@ -1059,9 +1091,20 @@
     el.classList.toggle('rotated', fsv.rotated);
     el.style.width = fsv.rotated ? innerHeight + 'px' : '';
     el.style.height = fsv.rotated ? innerWidth + 'px' : '';
-    if (fsv.chart) { fsv.chart.resize(); applyView(); }
+    if (fsv.chart) { sizeFsChart(); applyView(); }
   }
-  addEventListener('resize', () => { if (!$('fs').hidden) layoutFs(); });
+  // clientWidth/clientHeight are layout sizes, unaffected by the 90° rotation
+  function sizeFsChart() {
+    if (!fsv.chart) return;
+    const a = $('fsArea');
+    const w = a.clientWidth, h = a.clientHeight;
+    if (w > 0 && h > 0 && (fsv.chart.width !== w || fsv.chart.height !== h)) fsv.chart.resize(w, h);
+  }
+  // Orientation changes (Android lock, or turning the phone) settle over a few frames, so re-measure a few times
+  const relayoutFs = () => { if ($('fs').hidden) return; layoutFs(); [120, 400].forEach((ms) => setTimeout(() => { if (!$('fs').hidden) layoutFs(); }, ms)); };
+  addEventListener('resize', relayoutFs);
+  addEventListener('orientationchange', relayoutFs);
+  if (screen.orientation) screen.orientation.addEventListener('change', relayoutFs);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsv.wentFull && !$('fs').hidden) closeFs(); });
 
   function applyView() {
@@ -1224,9 +1267,18 @@
   $('daysMore').onclick = () => { state.daysShown += 21; renderDaysList(); };
 
   /* ---------- tabs ---------- */
+  // Copy the active tab's icon next to the page title
+  function setPageIcon(name) {
+    const svg = document.querySelector(`.tabbar button[data-tab="${name}"] svg`);
+    const el = $('pageIcon');
+    el.innerHTML = svg ? svg.outerHTML : '';
+    el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
+  }
+
   function showTab(name) {
     state.tab = name;
     $('pageTitle').textContent = { home: 'Weight Log', log: 'Log', progress: 'Progress', weeks: 'Weeks', history: 'History' }[name];
+    setPageIcon(name);
     document.querySelectorAll('.page').forEach((p) => { p.hidden = p.dataset.page !== name; });
     document.querySelectorAll('.tabbar button').forEach((b) => {
       const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
@@ -1338,6 +1390,7 @@
   }
 
   /* ---------- boot ---------- */
+  setPageIcon(state.tab);
   try { const cached = JSON.parse(localStorage.getItem(CACHE_KEY)); if (cached && cached.days) setData(cached, true); } catch (e) {}
   renderSync();
   if (IS_GAS) {
