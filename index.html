@@ -17,6 +17,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<script>
+  // Theme before first paint: saved choice wins, otherwise follow the phone
+  (function () {
+    var t = null; try { t = localStorage.getItem('weightlog-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   /* Tokens. Colour carries meaning: blue = morning (dawn), amber = night (dusk), mint = lost, coral = gained. */
@@ -39,8 +47,10 @@
     --shadow: 0 1px 2px rgba(15, 26, 43, .04), 0 8px 24px -12px rgba(15, 26, 43, .12);
     --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
+  /* Theme: data-theme on <html> is set before first paint from the saved choice, else the phone's setting */
+  :root { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  :root[data-theme="dark"] {
       --bg: #0c1220;
       --surface: #141c2c;
       --well: #1b2538;
@@ -56,7 +66,6 @@
       --gain: #ff7f6e;
       --grid: #1c2537;
       --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px -18px rgba(0, 0, 0, .6);
-    }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
@@ -320,6 +329,16 @@
   .fs-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--text); color: var(--surface); font-size: 13px; font-weight: 600;
     padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s ease; white-space: nowrap; }
   .fs-hint.gone { opacity: 0; }
+
+  /* Light / dark toggle in the header: shows the mode you'd switch to */
+  .head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+  .theme-btn { width: 40px; height: 40px; border-radius: 12px; border: 0; background: var(--well); color: var(--text-2);
+    display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .theme-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; grid-area: 1 / 1; transition: transform .3s ease, opacity .2s ease; }
+  .theme-btn:active { transform: scale(.94); }
+  :root[data-theme="light"] .theme-btn .i-sun, :root[data-theme="dark"] .theme-btn .i-moon { opacity: 0; transform: rotate(-60deg) scale(.6); }
+  html.theme-anim, html.theme-anim * { transition: background-color .25s ease, color .25s ease, border-color .25s ease !important; }
+  @media (prefers-reduced-motion: reduce) { .theme-btn svg { transition: none; } html.theme-anim, html.theme-anim * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -333,7 +352,13 @@
       </div>
       <div class="sub" id="dayCount"></div>
     </div>
-    <span class="pill" id="sync" hidden></span>
+    <div class="head-actions">
+      <span class="pill" id="sync" hidden></span>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to dark mode">
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
   </header>
 
   <!-- Phone app: first-time connection -->
@@ -748,16 +773,25 @@
   }
 
   /* ---------- entry ---------- */
+  /* Fields you've typed into are yours until you save or change day: background refreshes
+     (fresh data arriving from the sheet a few seconds after opening) must not overwrite them. */
+  const edited = { m: false, n: false, c: false };
+  let entryDate = null;
+  const entryEdited = () => edited.m || edited.n || edited.c;
+  function clearEdited() { edited.m = edited.n = edited.c = false; }
+  ['m', 'n', 'c'].forEach((id) => $(id).addEventListener('input', () => { edited[id] = true; }));
+
   function renderEntry() {
     const iso = state.date, d = parseIso(iso), idx = dayIndex(iso);
+    if (iso !== entryDate) { clearEdited(); entryDate = iso; }
     $('dateMain').textContent = iso === todayIso() ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long' });
     $('dateSub').textContent = d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + (idx >= 0 ? ' · Day ' + (idx + 1) : '');
     $('datePick').value = iso;
     $('next').disabled = iso >= todayIso();
     const rec = dayFor(iso);
-    $('m').value = rec && isNum(rec.m) ? rec.m : '';
-    $('n').value = rec && isNum(rec.n) ? rec.n : '';
-    $('c').value = rec ? rec.c : '';
+    if (!edited.m) $('m').value = rec && isNum(rec.m) ? rec.m : '';
+    if (!edited.n) $('n').value = rec && isNum(rec.n) ? rec.n : '';
+    if (!edited.c) $('c').value = rec ? rec.c : '';
     const has = rec && (isNum(rec.m) || isNum(rec.n));
     if (!saveBusy) { $('save').textContent = has ? 'Update' : 'Save'; $('save').className = 'save'; }
     $('hint').textContent = '';
@@ -774,6 +808,7 @@
     const base = input.value !== '' ? +input.value : lastKnown(f, addDays(state.date, -1));
     if (!isNum(base)) { input.focus(); return; }
     input.value = (Math.round((base + +b.dataset.d) * 10) / 10).toFixed(1);
+    edited[f] = true;
     $('hint').textContent = '';
   });
 
@@ -832,6 +867,7 @@
     try {
       const data = await write('saveEntry', [entry]);   // updates the screen instantly, then the sheet
       ok = true;
+      clearEdited();   // saved: the fields now follow the sheet again
       saveButton(data === null ? 'queued' : 'done');
       const isLow = isNum(entry.m) && entry.m < prevLow;
       const msg = data === null ? 'Saved on phone · will sync' : isLow ? `New lowest: ${entry.m.toFixed(1)} 🎉` : 'Saved ✓';
@@ -1457,7 +1493,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796011296490';
+  const BUILD = '1796090512101';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
@@ -1472,7 +1508,7 @@
 
   async function applyUpdate(latest, manual) {
     // Never interrupt typing, a save in progress, or saves still waiting to sync
-    if (document.body.classList.contains('typing') || saveBusy || outbox.length || !$('fs').hidden) {
+    if (document.body.classList.contains('typing') || saveBusy || entryEdited() || outbox.length || !$('fs').hidden) {
       if (!updatePending) { updatePending = true; toast('Update ready — it will apply when you’re done'); }
       setTimeout(() => applyUpdate(latest), 5000);
       return;
@@ -1496,6 +1532,30 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(false); });
     setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
   }
+
+  /* ---------- light / dark ---------- */
+  const THEME_KEY = 'weightlog-theme';
+  const themeNow = () => document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  function applyTheme(t, animate) {
+    const root = document.documentElement;
+    if (animate) { root.classList.add('theme-anim'); setTimeout(() => root.classList.remove('theme-anim'), 350); }
+    root.setAttribute('data-theme', t);
+    $('themeBtn').setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', css('--bg') || meta.getAttribute('content'));
+    if (state.data) renderAll();   // charts read their colours from the theme when drawn
+  }
+  $('themeBtn').onclick = () => {
+    const t = themeNow() === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    applyTheme(t, true);
+  };
+  // Until you pick one, follow the phone's own setting as it changes
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    let saved = null; try { saved = localStorage.getItem(THEME_KEY); } catch (err) {}
+    if (saved !== 'light' && saved !== 'dark') applyTheme(e.matches ? 'dark' : 'light', true);
+  });
+  applyTheme(themeNow(), false);
 
   /* ---------- boot ---------- */
   setPageIcon(state.tab);
