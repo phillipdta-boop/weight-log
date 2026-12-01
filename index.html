@@ -330,6 +330,9 @@
     padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s ease; white-space: nowrap; }
   .fs-hint.gone { opacity: 0; }
 
+  /* Log comment: starts at three lines and grows with what you write (script sets the height) */
+  #c { display: block; min-height: 88px; max-height: 45vh; line-height: 1.45; padding: 12px 14px; overflow-y: hidden; }
+
   /* Light / dark toggle in the header: shows the mode you'd switch to */
   .head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
   .theme-btn { width: 40px; height: 40px; border-radius: 12px; border: 0; background: var(--well); color: var(--text-2);
@@ -397,7 +400,7 @@
         <div class="nudge"><button data-f="n" data-d="-0.1" aria-label="Night minus 0.1">−0.1</button><button data-f="n" data-d="0.1" aria-label="Night plus 0.1">+0.1</button></div>
       </div>
     </div>
-    <textarea id="c" class="note" rows="1" placeholder="Comment (optional)"></textarea>
+    <textarea id="c" class="note" rows="3" placeholder="Comment (optional)"></textarea>
     <button class="save" id="save">Save</button>
     <div class="hint" id="hint"></div>
   </section>
@@ -781,6 +784,18 @@
   function clearEdited() { edited.m = edited.n = edited.c = false; }
   ['m', 'n', 'c'].forEach((id) => $(id).addEventListener('input', () => { edited[id] = true; }));
 
+  // Comment box grows with its text, up to almost half the screen, then scrolls inside
+  function fitComment() {
+    const el = $('c');
+    if (!el.offsetParent) return;           // Log page hidden: measure when it's shown
+    el.style.height = 'auto';
+    const max = window.innerHeight * 0.45;
+    const h = el.scrollHeight + 3;          // + the 1.5px borders
+    el.style.height = Math.min(h, max) + 'px';
+    el.style.overflowY = h > max ? 'auto' : 'hidden';
+  }
+  $('c').addEventListener('input', fitComment);
+
   function renderEntry() {
     const iso = state.date, d = parseIso(iso), idx = dayIndex(iso);
     if (iso !== entryDate) { clearEdited(); entryDate = iso; }
@@ -792,6 +807,7 @@
     if (!edited.m) $('m').value = rec && isNum(rec.m) ? rec.m : '';
     if (!edited.n) $('n').value = rec && isNum(rec.n) ? rec.n : '';
     if (!edited.c) $('c').value = rec ? rec.c : '';
+    fitComment();
     const has = rec && (isNum(rec.m) || isNum(rec.n));
     if (!saveBusy) { $('save').textContent = has ? 'Update' : 'Save'; $('save').className = 'save'; }
     $('hint').textContent = '';
@@ -1385,6 +1401,7 @@
       const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
     });
     $('scroller').scrollTop = 0;
+    if (name === 'log') fitComment();
     if (!state.data) return;
     if (name === 'progress') state.view === 'daily' ? renderDaily() : renderWeekly();
     if (name === 'home') renderHome();
@@ -1493,7 +1510,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796090512101';
+  const BUILD = '1796112102232';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
