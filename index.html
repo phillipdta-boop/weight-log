@@ -578,7 +578,7 @@
   <div class="fs-legend" id="fsLegend"></div>
   <div class="fs-area" id="fsArea">
     <canvas id="fsChart"></canvas>
-    <div class="fs-hint" id="fsHint">Pinch to zoom · drag to move · double-tap to reset</div>
+    <div class="fs-hint" id="fsHint">Pinch to zoom · drag to move · hold to read values</div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -1047,7 +1047,7 @@
     id: 'crosshair',
     afterDatasetsDraw(chart) {
       const act = chart.tooltip && chart.tooltip.getActiveElements();
-      if (!act || !act.length || chart.canvas.id === 'fsChart') return;
+      if (!act || !act.length) return;
       const x = act[0].element.x, a = chart.chartArea, ctx = chart.ctx;
       ctx.save(); ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom);
       ctx.lineWidth = 1; ctx.strokeStyle = css('--muted'); ctx.globalAlpha = .6; ctx.stroke(); ctx.restore();
@@ -1222,7 +1222,7 @@
     $('fs').hidden = true;
     document.body.classList.remove('fs-open');
     if (fsv.chart) { fsv.chart.destroy(); fsv.chart = null; }
-    fsv.pointers.clear();
+    fsv.pointers.clear(); cancelHold(); clearTimeout(fsv.tipTimer);
     try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
     try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
   }
@@ -1298,12 +1298,34 @@
     c.update('none');
   }
 
+  /* Reading values: tap shows a day; press-and-hold then slide scrubs through days with the guide line.
+     Either way the readout fades a moment after your finger lifts, so it never sits over the chart. */
+  function hideFsTip() {
+    const c = fsv.chart; if (!c) return;
+    c.setActiveElements([]); c.tooltip.setActiveElements([], { x: 0, y: 0 }); c.update('none');
+  }
+  function fadeFsTip() { clearTimeout(fsv.tipTimer); fsv.tipTimer = setTimeout(hideFsTip, 1800); }
+  function cancelHold() { clearTimeout(fsv.holdTimer); fsv.holdTimer = null; }
+
   const area = $('fsArea');
+  area.addEventListener('contextmenu', (e) => e.preventDefault());
+  area.addEventListener('selectstart', (e) => e.preventDefault());
   area.addEventListener('pointerdown', (e) => {
     try { area.setPointerCapture(e.pointerId); } catch (err) {}
     fsv.pointers.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+    clearTimeout(fsv.tipTimer); cancelHold();
     const pts = [...fsv.pointers.values()];
-    if (pts.length === 1) fsv.start = { mode: 'pan', x: pts[0].x, y: pts[0].y, min: fsv.min, span: fsv.max - fsv.min, t: Date.now(), moved: false };
+    if (pts.length === 1) {
+      fsv.start = { mode: 'pan', x: pts[0].x, y: pts[0].y, min: fsv.min, span: fsv.max - fsv.min, t: Date.now(), moved: false };
+      // Hold still for a moment → switch from moving the chart to reading it
+      fsv.holdTimer = setTimeout(() => {
+        const s = fsv.start;
+        if (s && s.mode === 'pan' && !s.moved && fsv.pointers.size === 1) {
+          s.mode = 'scrub'; showTip(s.x);
+          try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
+        }
+      }, 320);
+    }
     if (pts.length === 2) {
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       const mid = (pts[0].x + pts[1].x) / 2;
@@ -1317,6 +1339,7 @@
     if (!fsv.pointers.has(e.pointerId)) { if (e.pointerType === 'mouse') showTip(p.x); return; }   // mouse hover
     fsv.pointers.set(e.pointerId, p);
     const s = fsv.start; if (!s) return;
+    if (s.mode === 'scrub') { showTip(p.x); return; }
     const pts = [...fsv.pointers.values()];
     if (s.mode === 'pinch' && pts.length >= 2) {
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -1326,7 +1349,7 @@
     } else if (s.mode === 'pan') {
       const dx = p.x - s.x;
       if (!s.moved && Math.abs(dx) + Math.abs(p.y - s.y) < 8) return;
-      s.moved = true;
+      s.moved = true; cancelHold();
       const sc = fsv.chart.scales.x;
       setView(s.min - dx / Math.max(1, sc.right - sc.left) * s.span, s.span);
     }
@@ -1334,10 +1357,12 @@
   const endPointer = (e) => {
     const s = fsv.start;
     fsv.pointers.delete(e.pointerId);
+    cancelHold();
+    if (s && s.mode === 'scrub') fadeFsTip();
     if (s && s.mode === 'pan' && !s.moved && e.type === 'pointerup') {
       const now = Date.now();
       if (now - fsv.lastTap < 320) { setView(0, fsv.n - 1); fsv.lastTap = 0; }   // double-tap: show everything
-      else { fsv.lastTap = now; showTip(s.x); }
+      else { fsv.lastTap = now; showTip(s.x); if (e.pointerType !== 'mouse') fadeFsTip(); }
     }
     // Lifting one finger of a pinch continues as a pan from where it is
     const pts = [...fsv.pointers.values()];
@@ -1546,7 +1571,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796201636821';
+  const BUILD = '1796206276141';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
