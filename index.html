@@ -330,6 +330,13 @@
     padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s ease; white-space: nowrap; }
   .fs-hint.gone { opacity: 0; }
 
+  /* No text-selection highlight or long-press menu anywhere except places you type, like a native app.
+     Charts: swipe up/down scrolls the page, swipe sideways scrubs through the days. */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  .chart, .spark, .chart canvas, .spark canvas { touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+  canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; outline: none; }
+
   /* Log comment: starts at three lines and grows with what you write (script sets the height) */
   #c { display: block; min-height: 88px; max-height: 45vh; line-height: 1.45; padding: 12px 14px; overflow-y: hidden; }
 
@@ -1015,8 +1022,37 @@
 
   function upsert(key, canvas, cfg) {
     if (charts[key]) { charts[key].data = cfg.data; charts[key].options = cfg.options; charts[key].update(); }
-    else charts[key] = new Chart($(canvas), cfg);
+    else { charts[key] = new Chart($(canvas), cfg); smoothTouch(charts[key]); }
   }
+
+  /* Touch on the in-page charts: no long-press menu or selection, and the readout
+     fades away a moment after your finger lifts instead of sticking on the chart. */
+  function smoothTouch(chart) {
+    const cv = chart.canvas;
+    let hideTimer = null;
+    const hide = () => {
+      if (!chart.tooltip) return;
+      chart.setActiveElements([]); chart.tooltip.setActiveElements([], { x: 0, y: 0 }); chart.update('none');
+    };
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('selectstart', (e) => e.preventDefault());
+    cv.addEventListener('touchstart', () => clearTimeout(hideTimer), { passive: true });
+    const later = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 1800); };
+    cv.addEventListener('touchend', later, { passive: true });
+    cv.addEventListener('touchcancel', later, { passive: true });
+  }
+
+  // Thin vertical guide line under your finger while reading a chart
+  if (window.Chart) Chart.register({
+    id: 'crosshair',
+    afterDatasetsDraw(chart) {
+      const act = chart.tooltip && chart.tooltip.getActiveElements();
+      if (!act || !act.length || chart.canvas.id === 'fsChart') return;
+      const x = act[0].element.x, a = chart.chartArea, ctx = chart.ctx;
+      ctx.save(); ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom);
+      ctx.lineWidth = 1; ctx.strokeStyle = css('--muted'); ctx.globalAlpha = .6; ctx.stroke(); ctx.restore();
+    }
+  });
 
   function goalDataset(n) {
     const g = state.data.settings && state.data.settings.goal;
@@ -1510,7 +1546,7 @@
   /* ---------- phone app updates ----------
      The build script stamps BUILD and publishes version.json. When they differ, this copy is out of date:
      refresh the service worker and reload from a fresh URL (skipping any cached page). */
-  const BUILD = '1796112102232';
+  const BUILD = '1796201636821';
   let updatePending = false;
   const buildLabel = (b) => { const d = new Date(+b); return isNaN(d) ? b : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 
